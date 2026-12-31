@@ -9,7 +9,6 @@ use gtk4::{
     Orientation, SelectionMode, Stack,
 };
 use libadwaita as adw;
-use libadwaita::prelude::*;
 use omendeck_core::Settings;
 use std::cell::Cell;
 use std::rc::Rc;

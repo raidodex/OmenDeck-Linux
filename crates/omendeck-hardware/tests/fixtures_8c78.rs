@@ -366,7 +366,11 @@ fn fixture_11_unsupported_hardware_reports_clean_unavailable() -> TestResult {
     let tmp = TempDir::new()?;
     let r = tmp.path();
     write_file(r, "sys/class/dmi/id/sys_vendor", "UnknownOEM\n")?;
-    write_file(r, "sys/class/dmi/id/product_name", "Experimental Board X1\n")?;
+    write_file(
+        r,
+        "sys/class/dmi/id/product_name",
+        "Experimental Board X1\n",
+    )?;
     write_file(r, "sys/class/dmi/id/board_name", "UNSUP0\n")?;
 
     let mut collector = SnapshotCollector::new(FsRoot::from_path(r));

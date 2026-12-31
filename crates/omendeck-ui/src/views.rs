@@ -5,8 +5,8 @@ use crate::worker::TelemetryWorker;
 use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::{
-    accessible, Align, Box as GtkBox, Button, Label, Orientation, PolicyType, ScrolledWindow,
-    SpinButton, Switch, WrapMode,
+    accessible, pango::WrapMode, Align, Box as GtkBox, Button, Label, Orientation, PolicyType,
+    ScrolledWindow, SpinButton, Switch,
 };
 use libadwaita as adw;
 use libadwaita::prelude::*;
