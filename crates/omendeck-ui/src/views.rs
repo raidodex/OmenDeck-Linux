@@ -138,7 +138,7 @@ impl UiViews {
         cooling_note.add_css_class("od-banner");
         cool_box.append(&cooling_note);
         let cooling_group = adw::PreferencesGroup::builder()
-            .title("Fans & PWM State")
+            .title("Fans &amp; PWM State")
             .build();
         cool_box.append(&cooling_group);
         let fan_chart = Sparkline::new(
@@ -250,7 +250,7 @@ impl UiViews {
             "Safety defaults and persisted polling configuration (XDG config)",
         );
         let cfg_group = adw::PreferencesGroup::builder()
-            .title("Polling & Export")
+            .title("Polling &amp; Export")
             .build();
 
         let poll_spin = SpinButton::with_range(500.0, 30_000.0, 250.0);
