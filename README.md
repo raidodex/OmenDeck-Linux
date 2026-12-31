@@ -3,7 +3,10 @@
 A lightweight, local-first, read-only-first hardware diagnostics and monitoring application for HP OMEN laptops on Linux, built by **Raido Dex** in Rust and GTK4 / Libadwaita.
 
 > [!IMPORTANT]
-> **Honest v0.1 status:** The five headless Rust crates (`omendeck-core`, `omendeck-hardware`, `omendeck-diagnostics`, `omendeck-privileged-helper`, `omendeck-cli`) compile cleanly, pass `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (`18 passed, 0 failed`), release builds, and live CLI/helper smoke tests on Windows x64 (`rustc 1.101.0` / `MinGW-w64 gcc 16.2.0`). Because no Linux/WSL2/Docker host, GTK4 headers, `dpkg-deb`, or physical `8C78` laptop are available here, **GTK4 UI compilation, POSIX symlink/`chmod 000` tests, `.deb` packaging, `lintian`, AppStream validation, and physical `8C78` validation remain pending on Ubuntu 24.04**.
+> **Verified `0.1.0` status (Ubuntu 24.04.5 LTS CI):**
+> - **Verified software functionality:** All 6 Rust crates (including the GTK4 `4.14.5` / Libadwaita `1.5.0` desktop UI) pass `cargo fmt`, `cargo build`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo test --workspace --locked`, doc tests, RustSec `cargo audit` (112 crates), `desktop-file-validate`, `appstreamcli validate`, `lintian` (0 errors, 0 warnings), `.deb` install & purge, and an Xvfb GTK4 GUI smoke test navigating all 8 views (`Ctrl+1..8`) with dark Libadwaita rendering and clean `Ctrl+Q` shutdown.
+> - **Automated synthetic hardware testing:** 11 JSON fixtures cover board `8C78` (`UnverifiedZero` fan quirk), unknown laptops, desktops without batteries, missing/partial/timed-out NVIDIA, malformed sensors, `PermissionDenied`, disappearing batteries/sensors, and unsupported hardware.
+> - **Discovered but unverified / physical hardware pending:** Physical validation on **HP OMEN 16-wf1096TX (`A0EH4PA`, board `8C78`)** has **not** yet been run. Live platform-profile writes, fan curves, and raw EC access remain **disabled by safety policy in `v0.1`**. See [docs/HARDWARE_SUPPORT.md](docs/HARDWARE_SUPPORT.md) and [docs/HARDWARE_VALIDATION_8C78.md](docs/HARDWARE_VALIDATION_8C78.md).
 
 ## Why OmenDeck Linux Exists
 

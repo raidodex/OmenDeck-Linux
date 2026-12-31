@@ -150,7 +150,9 @@ jobs:
                 8) scrot -o gui-smoke/08-settings.png ;;
               esac
             done
-            xdotool key --window "$WIN_ID" "ctrl+q"
+            # KeyPress closes & destroys the window immediately; ignore xdotool BadWindow on KeyRelease
+            # while strictly asserting the app process terminates with exit code 0.
+            xdotool key --window "$WIN_ID" "ctrl+q" || true
             for _ in $(seq 1 20); do
               if ! kill -0 "$APP_PID" 2>/dev/null; then break; fi
               sleep 0.25

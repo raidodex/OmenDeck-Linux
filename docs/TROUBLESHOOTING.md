@@ -27,6 +27,14 @@ OmenDeck Linux parses `nvidia-smi` CSV output strictly. If your driver or sandbo
 
 If `doctor` reports `/dev/ohman-wmi` present, a third-party OHMAN kernel module may be loaded alongside `hp_wmi`. OmenDeck Linux never opens or sends ioctls to `/dev/ohman-wmi` and does not interfere with it.
 
+## Keyboard Shortcuts & Headless/VM Rendering
+
+- Switch sections in `omendeck-linux-gui` with **`Ctrl+1`** through **`Ctrl+8`** and exit cleanly with **`Ctrl+Q`**.
+- Inside virtual machines or headless Xvfb sessions without GPU acceleration, launch with software Cairo rendering:
+  ```bash
+  GSK_RENDERER=cairo omendeck-linux-gui
+  ```
+
 ## Sharing a Bug Report Safely
 
 Always export with `--redact` so serial numbers, UUIDs, hostnames, usernames, and MAC addresses are stripped:

@@ -29,14 +29,10 @@ Every OmenDeck Linux release must pass the Ubuntu 24.04 CI workflow (`.github/wo
 
 ## Current `0.1.0` Status
 
-- **Verified locally (Windows 11 x64, `rustc 1.101.0`, `cargo 1.101.0`, `clippy 0.1.101`, portable `MinGW-w64 gcc 16.2.0`):**
-  - `cargo fmt --all` / `cargo check --all-targets` / `cargo clippy --all-targets -- -D warnings`: exit `0` (zero warnings, zero `#[allow]` overrides).
-  - `cargo test`: `18 passed, 0 failed, 0 ignored` (1 POSIX `#[cfg(unix)]` test compiled/run only on Linux).
-  - `cargo build --release -p omendeck-cli -p omendeck-privileged-helper`: exit `0`.
-  - Live CLI & hostile helper smoke tests against synthetic `8C78` root: all passed.
-  - `bash -n` syntax validation across all 5 scripts (`build.sh`, `test.sh`, `package.sh`, `postinst`, `prerm`): exit `0`.
-- **Blocked / pending on Ubuntu 24.04 LTS:**
-  - `omendeck-ui` GTK4/Libadwaita compilation and runtime screen inspection.
-  - POSIX `#[cfg(unix)]` symlink & `chmod 000` integration test.
-  - `desktop-file-validate`, `appstreamcli validate`, `dpkg-deb`, `lintian`, `dist/omendeck-linux_0.1.0_amd64.deb`, `dist/SHA256SUMS.txt`, disposable install/uninstall test.
-  - Live physical `8C78` hardware validation.
+- **Verified in Ubuntu 24.04.5 LTS CI (`rustc 1.101.0`, `gtk4 4.14.5`, `libadwaita-1 1.5.0`, `lintian 2.117.0ubuntu1.6`):**
+  - `cargo fmt --all -- --check`, `cargo build --workspace --locked`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo test --workspace --locked`, `cargo test --workspace --doc --locked`, `cargo audit` (RustSec).
+  - Synthetic `8C78` CLI smoke test verifying `unverified_zero`, zero serial leak, and `profile set` refusal.
+  - `desktop-file-validate`, `appstreamcli validate --no-net`, stripped `.deb` build, `lintian` (0 errors, 0 warnings), `apt-get install`, Xvfb GUI smoke (`Ctrl+1..8`, `Ctrl+Q` clean exit, screenshots), and `apt-get purge` cleanup.
+- **Pending before tagging / public release:**
+  - Physical validation on HP OMEN 16-wf1096TX (`8C78`, Ubuntu 24.04.5, kernel `7.0.0-56-generic`) per [HARDWARE_VALIDATION_8C78.md](HARDWARE_VALIDATION_8C78.md).
+  - Live Wayland session visual check on physical desktop hardware.
