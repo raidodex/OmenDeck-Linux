@@ -1,0 +1,32 @@
+.TH OMENDECK-LINUX 1 "December 2026" "OmenDeck Linux 0.1.0" "User Commands"
+.SH NAME
+omendeck-linux \- read-only-first HP OMEN hardware diagnostics CLI
+.SH SYNOPSIS
+.B omendeck-linux
+.I COMMAND
+.RI [ OPTIONS ]
+.SH DESCRIPTION
+.B omendeck-linux
+inspects DMI identity, kernel modules, dynamic hwmon sensors, platform-profile
+interfaces, battery power supply attributes, and optional read-only NVIDIA GPU
+telemetry without custom kernel modules or raw embedded controller writes.
+.SH COMMANDS
+.TP
+.B doctor [--json] [--redact] [--sysfs-root PATH]
+Generate a diagnostic report. Use \fB--redact\fR when sharing reports publicly.
+.TP
+.B status [--sysfs-root PATH]
+Display a concise board, module, and platform-profile summary.
+.TP
+.B capabilities [--json] [--sysfs-root PATH]
+Display the explicit 10-state capability matrix.
+.TP
+.B profile get [--sysfs-root PATH]
+Read the current platform profile and advertised choices.
+.TP
+.B profile set VALUE
+Refused by safety policy in v0.1 until physical validation is completed.
+.SH SEE ALSO
+.BR omendeck-linux-gui (1)
+.SH AUTHOR
+Raido Dex <raido.dex@gmail.com>

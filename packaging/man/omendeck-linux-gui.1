@@ -1,0 +1,21 @@
+.TH OMENDECK-LINUX-GUI 1 "December 2026" "OmenDeck Linux 0.1.0" "User Commands"
+.SH NAME
+omendeck-linux-gui \- unprivileged GTK4/Libadwaita UI for OmenDeck Linux
+.SH SYNOPSIS
+.B omendeck-linux-gui
+.SH DESCRIPTION
+.B omendeck-linux-gui
+is an unprivileged desktop application presenting eight hardware inspection
+views (Overview, Performance, Cooling, Battery, GPU, Hardware, Diagnostics,
+and Settings). It never runs as root, never loads kernel modules, and never
+performs raw EC or fan override writes in v0.1.
+.SH KEYBOARD SHORTCUTS
+Use \fBCtrl+1\fR through \fBCtrl+8\fR to switch between sections.
+.SH FILES
+.TP
+.I ~/.config/omendeck-linux/settings.json
+Optional user polling and redaction preferences.
+.SH SEE ALSO
+.BR omendeck-linux (1)
+.SH AUTHOR
+Raido Dex <raido.dex@gmail.com>

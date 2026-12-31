@@ -1,9 +1,7 @@
 #!/bin/sh
 set -eu
-# Stop helper only if a user manually enabled it; never touch kernel modules.
-if command -v systemctl >/dev/null 2>&1; then
-    if systemctl is-active --quiet omendeck-helper.service 2>/dev/null; then
-        systemctl stop omendeck-helper.service || true
-    fi
+# Stop helper template only if a user manually activated it; never touch kernel modules.
+if [ "${1:-}" = "remove" ] && [ -d /run/systemd/system ] && command -v deb-systemd-invoke >/dev/null 2>&1; then
+    deb-systemd-invoke stop omendeck-helper.service >/dev/null 2>&1 || true
 fi
 exit 0

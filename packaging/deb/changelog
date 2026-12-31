@@ -1,0 +1,10 @@
+omendeck-linux (0.1.0) noble; urgency=medium
+
+  * Initial read-only-first release of OmenDeck Linux by Raido Dex.
+  * Six-crate Rust workspace with unprivileged GTK4/Libadwaita UI (8 views),
+    omendeck-linux CLI, dynamic sysfs/hwmon/power_supply/platform-profile
+    discovery, redacted diagnostics, and allowlisted helper template.
+  * Keeps board 8C78 zero-RPM fan readings explicitly classified as
+    ObservedUnresolved / UnverifiedZero; live hardware writes disabled.
+
+ -- Raido Dex <raido.dex@gmail.com>  Thu, 31 Dec 2026 19:20:00 +0000
