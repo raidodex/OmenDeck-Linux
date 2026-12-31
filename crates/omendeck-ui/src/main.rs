@@ -38,6 +38,7 @@ fn main() -> glib::ExitCode {
 }
 
 fn load_css() {
+    adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
     let provider = CssProvider::new();
     provider.load_from_string(STYLE_CSS);
     if let Some(display) = gdk::Display::default() {
@@ -134,11 +135,16 @@ fn build_ui(app: &adw::Application) {
         .content(&toast_overlay)
         .build();
 
-    // Ctrl+1..8 keyboard navigation across all eight sections.
+    // Ctrl+1..8 keyboard navigation across all eight sections; Ctrl+Q closes cleanly.
     let key_ctrl = EventControllerKey::new();
     let nav_ref = nav_list.clone();
+    let win_ref = window.clone();
     key_ctrl.connect_key_pressed(move |_, key, _, state| {
         if state.contains(gdk::ModifierType::CONTROL_MASK) {
+            if matches!(key, gdk::Key::q | gdk::Key::Q) {
+                win_ref.close();
+                return glib::Propagation::Stop;
+            }
             let idx = match key {
                 gdk::Key::_1 => Some(0),
                 gdk::Key::_2 => Some(1),

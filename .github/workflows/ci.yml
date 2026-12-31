@@ -150,20 +150,25 @@ jobs:
                 8) scrot -o gui-smoke/08-settings.png ;;
               esac
             done
-            xdotool windowclose "$WIN_ID"
+            xdotool key --window "$WIN_ID" "ctrl+q"
             for _ in $(seq 1 20); do
               if ! kill -0 "$APP_PID" 2>/dev/null; then break; fi
               sleep 0.25
             done
             if kill -0 "$APP_PID" 2>/dev/null; then
-              echo "error: GUI did not exit cleanly after windowclose"
+              echo "error: GUI did not exit cleanly after ctrl+q"
+              cat "'"$STDERR_LOG"'"
               kill -9 "$APP_PID" || true
               exit 1
             fi
             RC=0
             wait "$APP_PID" || RC=$?
             echo "GUI exit code: $RC"
-            test "$RC" -eq 0
+            if [ "$RC" -ne 0 ]; then
+              echo "=== GUI stderr on nonzero exit ==="
+              cat "'"$STDERR_LOG"'"
+              exit 1
+            fi
           '
           echo "=== GUI stderr log ==="
           cat "$STDERR_LOG"
