@@ -1,48 +1,55 @@
 # OmenDeck Linux
 
-A lightweight, local-first, read-only-first hardware diagnostics and monitoring application for HP OMEN laptops on Linux, built by **Raido Dex** in Rust and GTK4 / Libadwaita.
+A lightweight, read-only-first hardware monitoring and diagnostics utility for supported **HP OMEN and Victus** laptops on Linux, built by **Raido Dex** in **Rust** with **GTK4** and **Libadwaita**.
 
 > [!IMPORTANT]
-> **Verified `0.1.0` status (Ubuntu 24.04.5 LTS CI):**
-> - **Verified software functionality:** All 6 Rust crates (including the GTK4 `4.14.5` / Libadwaita `1.5.0` desktop UI) pass `cargo fmt`, `cargo build`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo test --workspace --locked`, doc tests, RustSec `cargo audit` (112 crates), `desktop-file-validate`, `appstreamcli validate`, `lintian` (0 errors, 0 warnings), `.deb` install & purge, and an Xvfb GTK4 GUI smoke test navigating all 8 views (`Ctrl+1..8`) with dark Libadwaita rendering and clean `Ctrl+Q` shutdown.
-> - **Automated synthetic hardware testing:** 11 JSON fixtures cover board `8C78` (`UnverifiedZero` fan quirk), unknown laptops, desktops without batteries, missing/partial/timed-out NVIDIA, malformed sensors, `PermissionDenied`, disappearing batteries/sensors, and unsupported hardware.
-> - **Discovered but unverified / physical hardware pending:** Physical validation on **HP OMEN 16-wf1096TX (`A0EH4PA`, board `8C78`)** has **not** yet been run. Live platform-profile writes, fan curves, and raw EC access remain **disabled by safety policy in `v0.1`**. See [docs/HARDWARE_SUPPORT.md](docs/HARDWARE_SUPPORT.md) and [docs/HARDWARE_VALIDATION_8C78.md](docs/HARDWARE_VALIDATION_8C78.md).
+> **Early Beta (`v0.1.0-beta.1`):** This initial beta prioritizes safe, read-only hardware discovery and honest reporting. **Fan-control writes, custom fan curves, platform-profile writes, and raw EC access are disabled.** Missing or unresolved telemetry is reported explicitly rather than displayed as `0`. Physical hardware compatibility and Wayland rendering have **not** yet been fully verified.
 
-## Why OmenDeck Linux Exists
+## Download Beta (`v0.1.0-beta.1`)
 
-Windows **OmenDeck** (`v1.4.3`, MIT, zero WinRing0) focuses on honest diagnostics, minimal overhead, and never lying about unsupported hardware. **OmenDeck Linux** brings that same engineering ethic to Linux without forcing users to install custom out-of-tree DKMS drivers or keep an always-on root daemon running just to inspect temperatures, battery health, GPU state, and kernel interfaces.
+- **Target platform:** Ubuntu 24.04 LTS (`amd64` / `x86_64`)
+- **Format:** Debian package (`.deb`), ~639 KB (no compilation or Rust toolchain required)
+- **Release page:** [OmenDeck Linux v0.1.0-beta.1 (Pre-release)](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.0-beta.1)
+- **Direct package download:** [omendeck-linux_0.1.0_amd64.deb](https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.0-beta.1/omendeck-linux_0.1.0_amd64.deb)
+- **Checksums:** [SHA256SUMS.txt](https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.0-beta.1/SHA256SUMS.txt)
 
-Key principles:
+Quick install and verification on Ubuntu 24.04 LTS:
+
+```bash
+curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.0-beta.1/omendeck-linux_0.1.0_amd64.deb
+curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.0-beta.1/SHA256SUMS.txt
+sha256sum -c SHA256SUMS.txt
+sudo apt install ./omendeck-linux_0.1.0_amd64.deb
+```
+
+Launch **OmenDeck Linux** from your application menu or run `omendeck-linux-gui` (do **not** run as root). Full step-by-step testing and uninstall instructions are in [docs/BETA_TESTING.md](docs/BETA_TESTING.md).
+
+## Beta Status & Verification
+
+- **Verified in Ubuntu 24.04.5 LTS CI:** All 6 Rust crates (`rustc 1.101.0`, `gtk4 4.14.5`, `libadwaita-1 1.5.0`) pass formatting, debug & release builds, `--all-features` Clippy (`-D warnings`), **23 automated tests** (including POSIX symlink, `chmod 000`, command timeout, and output-cap tests), doc tests, RustSec `cargo audit` (112 crates), `desktop-file-validate`, `appstreamcli validate`, `lintian` (0 errors, 0 warnings), automated Xvfb GUI smoke testing across all 8 views (`Ctrl+1..8`, `Ctrl+Q` clean shutdown), and disposable `apt` install/purge verification.
+- **Not yet verified:** Real physical HP OMEN / Victus hardware behavior (including board `8C78`) and Wayland desktop rendering. Not all HP models or Linux distributions are supported or tested.
+
+## Key Design Principles
+
 - **Zero custom kernel drivers** — works strictly with upstream `hp_wmi`, `hwmon`, `platform-profile`, `power_supply`, DMI, `/proc`, and optional read-only `nvidia-smi`.
-- **Zero raw EC / WMI mailbox writes** — v0.1 never writes to the Embedded Controller, never overwrites `pwm1_enable`, and never runs fan curves off unverified sensors.
-- **No root GUI** — the GTK4 / Libadwaita desktop app runs strictly unprivileged. Any future write action passes through a narrow, allowlisted `omendeck-privileged-helper` gated by Polkit (`auth_admin_keep`).
-- **Explicit capability honesty** — every sensor and control carries one of 10 explicit states (including `Unverified` and `PartiallyReported`), never conflating `0 RPM` with a confirmed stopped fan or `P0` with GPU load.
+- **Zero raw EC / WMI mailbox writes** — `v0.1` never writes to the Embedded Controller, never modifies `pwm1_enable`, and never builds fan curves on unverified sensors.
+- **No root GUI** — the GTK4 / Libadwaita app runs strictly as your desktop user. The bundled `omendeck-privileged-helper` template stays disabled and refuses live writes in `v0.1`.
+- **Explicit capability honesty** — every subsystem reports one of 10 explicit states (including `Observed (Unresolved)` and `Partially Reported`), never conflating `0 RPM` with a confirmed stopped fan or `P0` with GPU load.
 
-## Quick Start (Ubuntu 24.04 LTS)
+## Eight Desktop Views
 
-Headless CLI and diagnostics (no GTK4 headers required):
+1. **Overview** — OS/kernel, board classification, CPU/memory summary, real-sample CPU sparkline
+2. **Performance** — Active platform profile and advertised choices (read-only)
+3. **Cooling** — Dynamic `hwmon` fan and raw `pwm1_enable` inspection with explicit `UnverifiedZero` handling
+4. **Battery** — Dynamic `/sys/class/power_supply/*` telemetry and health calculation
+5. **GPU** — Read-only `nvidia-smi` identity, P-state, and live metrics when actually reported
+6. **Hardware** — DMI identity, `hp_wmi` status, temperature sensors, and stat-only `/dev/ohman-wmi` notice
+7. **Diagnostics** — Full capability matrix and one-click redacted JSON export
+8. **Settings** — Persisted polling interval, chart history capacity, and default redaction toggle (`~/.config/omendeck-linux/settings.json`)
 
-```bash
-cargo test
-cargo build --release -p omendeck-cli -p omendeck-privileged-helper
-./target/release/omendeck-linux doctor --redact
-./target/release/omendeck-linux doctor --json --redact
-```
+## Initial Hardware Reference: Board `8C78`
 
-Desktop UI (requires GTK4 & Libadwaita development headers):
-
-```bash
-sudo apt-get install -y libgtk-4-dev libadwaita-1-dev pkg-config desktop-file-utils appstream lintian
-./scripts/build.sh
-./scripts/test.sh
-./scripts/package.sh
-```
-
-See [docs/INSTALLATION.md](docs/INSTALLATION.md) for full instructions.
-
-## Initial Hardware Target: Board `8C78`
-
-| Field | Value |
+| Field | Observed Value |
 | --- | --- |
 | Commercial model | HP OMEN 16-wf1096TX (`A0EH4PA`) |
 | DMI product / board | `OMEN by HP Gaming Laptop 16-wf1xxx` / `8C78` |
@@ -50,30 +57,41 @@ See [docs/INSTALLATION.md](docs/INSTALLATION.md) for full instructions.
 | OS / Kernel | Ubuntu 24.04.5 LTS / `7.0.0-56-generic` |
 | Observed `hp_wmi` | Loaded; `platform_profile` = `performance` (`low-power balanced performance`) |
 | Observed `hwmon` (`hp`) | `fan1_input = 0`, `fan2_input = 0`, `pwm1_enable = 2` |
-| Owner update | Reports HP firmware blocks EC fan reads and uses OHMAN to push fans above 4,800 RPM |
+| Owner note | Reports firmware blocks EC fan reads and uses OHMAN externally for >4,800 RPM overrides |
 
-Because `fan1_input=0` / `fan2_input=0` conflicts with upstream kernel commit `fb146a38cb119c8d69633851c7a2ce2c8d34861a` (which reported readable RPMs on another `8C78` unit), OmenDeck Linux classifies `8C78` fan RPM readings as **`Unverified`** and does **not** report them as stopped fans or offer automatic fan curves.
+Because `fan1_input=0` / `fan2_input=0` conflicts with upstream kernel commit `fb146a38cb119c8d69633851c7a2ce2c8d34861a`, OmenDeck Linux classifies `8C78` zero fan RPM readings as **`UnverifiedZero`** (`Observed (Unresolved)`) — never as confirmed stopped fans.
+
+## CLI Diagnostics
+
+```bash
+omendeck-linux status
+omendeck-linux doctor --redact
+omendeck-linux doctor --json --redact > omendeck-report.json
+omendeck-linux capabilities
+omendeck-linux profile get
+```
 
 ## Workspace Layout
 
 | Crate | Purpose |
 | --- | --- |
-| `crates/omendeck-core` | Capability states, telemetry sample metadata, `FanReading`, ring buffer, unit math, redaction, error types |
-| `crates/omendeck-hardware` | Injectable `FsRoot`, `SafeSysfs`, dynamic `hwmon` / `power_supply` / `platform-profile` / DMI / `hp_wmi` / `nvidia-smi` providers |
-| `crates/omendeck-diagnostics` | Human-readable & JSON `doctor` reports with default secret/serial redaction |
-| `crates/omendeck-privileged-helper` | Allowlisted write helper (`set-platform-profile` validated against advertised choices, zero shell exec, zero EC writes) |
-| `crates/omendeck-cli` | `omendeck-linux` CLI (`doctor`, `status`, `capabilities`, `profile get/set`) |
-| `crates/omendeck-ui` | GTK4 / Libadwaita GUI with 8 views (Overview, Performance, Cooling, Battery, GPU, Hardware, Diagnostics, Settings) |
+| `crates/omendeck-core` | Capability states, telemetry models, `FanReading`, ring buffer, redaction, XDG settings, errors |
+| `crates/omendeck-hardware` | Injectable `FsRoot`, `SafeSysfs`, timeout-bounded command runner, dynamic Linux discovery |
+| `crates/omendeck-diagnostics` | Plain-text & JSON `doctor` reports with default secret/serial redaction |
+| `crates/omendeck-privileged-helper` | Narrow allowlist helper template (`set-platform-profile`, live writes locked off in `v0.1`) |
+| `crates/omendeck-cli` | `omendeck-linux` headless CLI |
+| `crates/omendeck-ui` | GTK4 / Libadwaita GUI (`omendeck-linux-gui`, 8 views) |
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md)
+- [Beta Testing Guide](docs/BETA_TESTING.md)
 - [Hardware Support & `8C78` Matrix](docs/HARDWARE_SUPPORT.md)
 - [Physical `8C78` Validation Plan](docs/HARDWARE_VALIDATION_8C78.md)
+- [Architecture](docs/ARCHITECTURE.md)
 - [Safety Model](docs/SAFETY_MODEL.md)
 - [Upstream Research](docs/UPSTREAM_RESEARCH.md)
 - [Product Differentiation](docs/PRODUCT_DIFFERENTIATION.md)
-- [Installation Guide](docs/INSTALLATION.md)
+- [Build from Source & Installation](docs/INSTALLATION.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Release Process](docs/RELEASE_PROCESS.md)
 - [Security Policy](SECURITY.md)
