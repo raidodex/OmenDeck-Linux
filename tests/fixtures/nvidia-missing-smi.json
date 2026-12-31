@@ -1,0 +1,7 @@
+{
+  "fixture_id": "nvidia-missing-smi",
+  "dmi": { "sys_vendor": "HP", "product_name": "OMEN by HP Gaming Laptop 16-wf1xxx", "board_name": "8C78" },
+  "nvidia_smi": { "available": false },
+  "expected_gpu_identity": "unavailable",
+  "expected_gpu_live_metrics": "unavailable"
+}

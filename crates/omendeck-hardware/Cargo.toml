@@ -1,0 +1,20 @@
+[package]
+name = "omendeck-hardware"
+description = "Safe, injectable Linux sysfs/proc/hwmon/platform-profile/hp_wmi/battery/GPU discovery for OmenDeck Linux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+omendeck-core = { path = "../omendeck-core" }
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

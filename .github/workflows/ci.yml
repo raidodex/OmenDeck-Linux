@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  headless-rust:
+    name: Headless Rust (fmt, check, clippy, test, CLI smoke)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Record toolchain versions
+        run: |
+          rustc --version
+          cargo --version
+          rustfmt --version
+          cargo clippy --version
+      - run: cargo fmt --all -- --check
+      - run: cargo check --all-targets --locked
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked -p omendeck-cli -p omendeck-privileged-helper
+      - name: CLI smoke test against synthetic 8C78 sysfs root
+        run: |
+          MOCK="$(mktemp -d)"
+          trap 'rm -rf "$MOCK"' EXIT
+          mkdir -p "$MOCK/usr/lib" "$MOCK/proc/sys/kernel" "$MOCK/sys/class/dmi/id" \
+                   "$MOCK/sys/firmware/acpi" "$MOCK/sys/class/hwmon/hwmon7"
+          printf 'PRETTY_NAME="Ubuntu 24.04.5 LTS"\n' > "$MOCK/usr/lib/os-release"
+          printf '7.0.0-56-generic\n' > "$MOCK/proc/sys/kernel/osrelease"
+          printf 'HP\n' > "$MOCK/sys/class/dmi/id/sys_vendor"
+          printf 'OMEN by HP Gaming Laptop 16-wf1xxx\n' > "$MOCK/sys/class/dmi/id/product_name"
+          printf '8C78\n' > "$MOCK/sys/class/dmi/id/board_name"
+          printf 'SECRET_SERIAL\n' > "$MOCK/sys/class/dmi/id/product_serial"
+          printf 'hp_wmi 32768 0 - Live 0x0\n' > "$MOCK/proc/modules"
+          printf 'low-power balanced performance\n' > "$MOCK/sys/firmware/acpi/platform_profile_choices"
+          printf 'performance\n' > "$MOCK/sys/firmware/acpi/platform_profile"
+          printf 'hp\n' > "$MOCK/sys/class/hwmon/hwmon7/name"
+          printf '0\n' > "$MOCK/sys/class/hwmon/hwmon7/fan1_input"
+          printf '0\n' > "$MOCK/sys/class/hwmon/hwmon7/fan2_input"
+          printf '2\n' > "$MOCK/sys/class/hwmon/hwmon7/pwm1_enable"
+          OUT="$(./target/release/omendeck-linux doctor --json --redact --sysfs-root "$MOCK")"
+          printf '%s\n' "$OUT" | grep -q '"unverified_zero"'
+          if printf '%s\n' "$OUT" | grep -q 'SECRET_SERIAL'; then
+            echo "error: redaction leaked product_serial" >&2
+            exit 1
+          fi
+          if ./target/release/omendeck-linux profile set balanced; then
+            echo "error: profile set must refuse writes in v0.1" >&2
+            exit 1
+          fi
+
+  gtk4-ui-and-deb:
+    name: GTK4 UI, Ubuntu 24.04 .deb & Install/Remove Smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install GTK4 & Libadwaita development headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libgtk-4-dev libadwaita-1-dev \
+            desktop-file-utils appstream lintian dpkg-dev
+          pkg-config --modversion gtk4 libadwaita-1
+      - name: Check version consistency across manifests
+        run: |
+          V_CARGO="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
+          V_DEB="$(sed -n 's/^Version: \(.*\)/\1/p' packaging/deb/control | head -n1)"
+          V_SH="$(sed -n 's/^VERSION="\([^"]*\)"/\1/p' scripts/package.sh | head -n1)"
+          test "$V_CARGO" = "$V_DEB"
+          test "$V_CARGO" = "$V_SH"
+          grep -q "version=\"$V_CARGO\"" packaging/appstream/io.github.raidodex.OmenDeckLinux.metainfo.xml
+      - run: cargo check -p omendeck-ui --all-targets --locked
+      - run: cargo clippy -p omendeck-ui --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --workspace --locked
+      - name: Validate desktop entry & AppStream metadata
+        run: |
+          desktop-file-validate packaging/deb/io.github.raidodex.OmenDeckLinux.desktop
+          appstreamcli validate --no-net packaging/appstream/io.github.raidodex.OmenDeckLinux.metainfo.xml
+      - name: Build, inspect, and lint .deb package
+        run: |
+          ./scripts/package.sh
+          dpkg-deb --info dist/omendeck-linux_0.1.0_amd64.deb
+          dpkg-deb --contents dist/omendeck-linux_0.1.0_amd64.deb
+          cat dist/SHA256SUMS.txt
+          lintian --no-tag-display-limit dist/omendeck-linux_0.1.0_amd64.deb
+      - name: Disposable install & purge verification
+        run: |
+          sudo apt-get install -y ./dist/omendeck-linux_0.1.0_amd64.deb
+          omendeck-linux --help >/dev/null
+          test -x /usr/bin/omendeck-linux-gui
+          test -x /usr/libexec/omendeck-privileged-helper
+          test ! -e /etc/systemd/system/multi-user.target.wants/omendeck-helper.service
+          sudo apt-get purge -y omendeck-linux
+          test ! -e /usr/bin/omendeck-linux
+          test ! -e /usr/bin/omendeck-linux-gui
+          test ! -e /usr/libexec/omendeck-privileged-helper
+          test ! -e /usr/share/polkit-1/actions/org.raidodex.omendeck.policy
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: omendeck-linux-0.1.0-ubuntu24.04-amd64
+          path: |
+            dist/omendeck-linux_0.1.0_amd64.deb
+            dist/SHA256SUMS.txt

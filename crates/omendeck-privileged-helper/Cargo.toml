@@ -1,0 +1,25 @@
+[package]
+name = "omendeck-privileged-helper"
+description = "Optional, narrow allowlist privileged helper for OmenDeck Linux (zero shell exec, zero EC writes)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "omendeck-privileged-helper"
+path = "src/main.rs"
+
+[dependencies]
+omendeck-core = { path = "../omendeck-core" }
+omendeck-hardware = { path = "../omendeck-hardware" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,15 @@
+{
+  "fixture_id": "permission-denied-sysfs",
+  "dmi": { "sys_vendor": "HP", "product_name": "OMEN Restricted", "board_name": "8C78" },
+  "unreadable_paths": [
+    "sys/class/hwmon",
+    "sys/class/power_supply",
+    "sys/firmware/acpi/platform_profile"
+  ],
+  "expected_statuses": {
+    "hwmon_sensors": "permission_denied",
+    "battery_telemetry": "permission_denied",
+    "platform_profile_read": "permission_denied"
+  },
+  "note": "Verified natively on POSIX chmod 000 tests in Linux CI; Windows NTFS ignores Unix mode bits."
+}

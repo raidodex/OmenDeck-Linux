@@ -1,0 +1,23 @@
+[package]
+name = "omendeck-cli"
+description = "Headless CLI and diagnostic tool (omendeck-linux) for OmenDeck Linux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "omendeck-linux"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+omendeck-core = { path = "../omendeck-core" }
+omendeck-diagnostics = { path = "../omendeck-diagnostics" }
+omendeck-hardware = { path = "../omendeck-hardware" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+# Stop helper only if a user manually enabled it; never touch kernel modules.
+if command -v systemctl >/dev/null 2>&1; then
+    if systemctl is-active --quiet omendeck-helper.service 2>/dev/null; then
+        systemctl stop omendeck-helper.service || true
+    fi
+fi
+exit 0

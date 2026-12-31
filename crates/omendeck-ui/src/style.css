@@ -1,0 +1,106 @@
+/* Raido Dex OmenDeck Linux visual theme: near-black, dark navy, muted violet, crisp silver. */
+
+window,
+.background {
+    background-color: #0b0d14;
+    color: #e6e8f0;
+}
+
+.od-sidebar {
+    background-color: #0f1320;
+    border-right: 1px solid #1f2538;
+    min-width: 210px;
+}
+
+.od-brand-box {
+    padding: 16px 14px 10px 14px;
+}
+
+.od-brand-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #f4f5fa;
+    letter-spacing: 0.4px;
+}
+
+.od-brand-sub {
+    font-size: 11px;
+    color: #8f96b2;
+}
+
+.od-nav-list {
+    background: transparent;
+    padding: 4px 8px;
+}
+
+.od-nav-list row {
+    border-radius: 8px;
+    margin: 2px 0;
+    padding: 8px 12px;
+    color: #c2c7da;
+}
+
+.od-nav-list row:selected {
+    background-color: rgba(139, 92, 246, 0.22);
+    color: #f5f3ff;
+    border-left: 2px solid #8b5cf6;
+}
+
+.od-card {
+    background-color: #131827;
+    border: 1px solid #222a42;
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+
+.od-metric-value {
+    font-size: 24px;
+    font-weight: 700;
+    color: #f4f5fa;
+}
+
+.od-metric-label {
+    font-size: 12px;
+    color: #9aa2bd;
+}
+
+.od-badge-ro {
+    background-color: rgba(56, 189, 248, 0.16);
+    color: #7dd3fc;
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.od-badge-warn {
+    background-color: rgba(245, 158, 11, 0.18);
+    color: #fcd34d;
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.od-badge-safe {
+    background-color: rgba(139, 92, 246, 0.2);
+    color: #ddd6fe;
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.od-chart {
+    background-color: #0e121e;
+    border: 1px solid #1e253a;
+    border-radius: 8px;
+}
+
+.od-banner {
+    background-color: #1b1629;
+    border: 1px solid #4c3b73;
+    border-radius: 10px;
+    padding: 10px 14px;
+    color: #e9e5f5;
+}

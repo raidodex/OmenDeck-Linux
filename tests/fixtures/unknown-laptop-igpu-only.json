@@ -1,0 +1,11 @@
+{
+  "fixture_id": "unknown-laptop-igpu-only",
+  "os": { "pretty_name": "Ubuntu 24.04.5 LTS", "kernel_release": "6.8.0-51-generic", "arch": "x86_64" },
+  "dmi": { "sys_vendor": "ExampleCorp", "product_name": "Generic Ultrabook 14", "board_name": "UNKNOWN1", "board_vendor": "ExampleCorp" },
+  "cpu": { "model_name": "AMD Ryzen 7 7840U", "architecture": "x86_64" },
+  "modules_loaded": [],
+  "platform_profile": { "legacy_acpi_available": false, "class_interface_present": false, "choices": [], "current": null },
+  "hwmon": [{ "index_name": "hwmon2", "name": "k10temp", "attributes": { "temp1_input": "54250", "temp1_label": "Tctl" } }],
+  "nvidia": { "present": false },
+  "battery": { "name": "BAT1", "type": "Battery", "capacity": "82", "status": "Discharging", "voltage_now": "15400000", "power_now": "9200000", "energy_now": "41000000", "energy_full": "50000000", "energy_full_design": "60000000", "cycle_count": "112" }
+}

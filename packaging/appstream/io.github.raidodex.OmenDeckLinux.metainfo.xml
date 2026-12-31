@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.raidodex.OmenDeckLinux</id>
+  <name>OmenDeck Linux</name>
+  <summary>Read-only-first hardware diagnostics and monitoring for HP OMEN laptops</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.raidodex">
+    <name>Raido Dex</name>
+  </developer>
+  <description>
+    <p>
+      OmenDeck Linux provides lightweight, local-first hardware inspection for HP OMEN
+      laptops on Linux using upstream kernel interfaces (hp_wmi, hwmon, platform-profile,
+      power_supply, DMI, and optional read-only nvidia-smi).
+    </p>
+    <p>
+      Version 0.1 stays read-only-first with zero custom DKMS modules, zero always-on root
+      daemons, zero raw EC writes, and explicit unverified status reporting when firmware
+      fan RPM readback is unresolved.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.raidodex.OmenDeckLinux.desktop</launchable>
+  <icon type="stock">io.github.raidodex.OmenDeckLinux</icon>
+  <provides>
+    <binary>omendeck-linux</binary>
+    <binary>omendeck-linux-gui</binary>
+  </provides>
+  <url type="homepage">https://omendeck.vercel.app</url>
+  <url type="bugtracker">https://github.com/raidodex/OmenDeck/issues</url>
+  <categories>
+    <category>System</category>
+    <category>Monitor</category>
+    <category>Utility</category>
+  </categories>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-12-31">
+      <description>
+        <p>Initial read-only-first release targeting HP OMEN 16-wf1xxx (board 8C78) diagnostics.</p>
+      </description>
+    </release>
+  </releases>
+</component>

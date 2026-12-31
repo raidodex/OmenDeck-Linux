@@ -1,0 +1,9 @@
+/target
+/dist
+*.deb
+*.AppImage
+*.tar.gz
+SHA256SUMS.txt
+*.log
+.DS_Store
+Thumbs.db

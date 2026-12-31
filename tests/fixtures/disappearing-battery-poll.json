@@ -1,0 +1,7 @@
+{
+  "fixture_id": "disappearing-battery-poll",
+  "poll_1": { "battery": { "name": "BAT1", "type": "Battery", "capacity": "75", "status": "Discharging" } },
+  "poll_2": { "battery": null },
+  "expected_poll_1": "read_only",
+  "expected_poll_2": "unavailable"
+}

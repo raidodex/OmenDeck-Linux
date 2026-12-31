@@ -1,0 +1,74 @@
+{
+  "fixture_id": "8c78-ubuntu-24.04.5-kernel-7.0.0-56",
+  "captured_source": "External owner-provided diagnostic + follow-up owner report",
+  "commercial_model": "HP OMEN 16-wf1096TX",
+  "product_number": "A0EH4PA",
+  "os": {
+    "pretty_name": "Ubuntu 24.04.5 LTS",
+    "kernel_release": "7.0.0-56-generic",
+    "arch": "x86_64"
+  },
+  "dmi": {
+    "sys_vendor": "HP",
+    "product_name": "OMEN by HP Gaming Laptop 16-wf1xxx",
+    "board_name": "8C78",
+    "board_vendor": "HP"
+  },
+  "cpu": {
+    "model_name": "Intel(R) Core(TM) i7-14650HX",
+    "architecture": "x86_64",
+    "logical_cpus": 24,
+    "physical_cores": 16,
+    "note": "Core/thread counts are reference SKU metadata; only model name was supplied in the raw diagnostic."
+  },
+  "modules_loaded": [
+    "hp_wmi"
+  ],
+  "platform_profile": {
+    "legacy_acpi_available": true,
+    "class_interface_present": false,
+    "choices": [
+      "low-power",
+      "balanced",
+      "performance"
+    ],
+    "current": "performance",
+    "note": "Raw report observed 'performance' and choices 'low-power balanced performance'."
+  },
+  "hwmon": [
+    {
+      "index_name": "hwmon7",
+      "name": "hp",
+      "attributes": {
+        "fan1_input": "0",
+        "fan2_input": "0",
+        "pwm1_enable": "2"
+      },
+      "note": "Index 'hwmon7' is purely synthetic for dynamic enumeration testing; real index was not pinned in the report."
+    }
+  ],
+  "nvidia": {
+    "present": true,
+    "name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "driver_version": "620.85.02",
+    "pstate": "P0",
+    "note": "Utilization, VRAM, temperature, and power draw were NOT present in the original report and must remain unavailable."
+  },
+  "owner_update": {
+    "reported_statement": "The fan can't be read. HP firmware doesn't allow reading EC. I'm using OHMAN to override EC to have fans go above 4.8k.",
+    "interpretive_rules": [
+      "fan1_input=0 and fan2_input=0 MUST NOT be shown as confirmed stopped fans (0 RPM).",
+      "Classify zero readings as UNVERIFIED / UNAVAILABLE until independently validated.",
+      "Do NOT derive fan curves or thermal safety state from these zero readings.",
+      "Do NOT interpret pwm1_enable=2 using undocumented assumptions.",
+      "Do NOT generalize OHMAN override report (>4800 RPM) as full verification of all OHMAN features.",
+      "OHMAN's public docs/laptops.md lists board 8C78 without a confirmed checkmark."
+    ]
+  },
+  "upstream_divergence_note": {
+    "kernel_commit": "fb146a38cb119c8d69633851c7a2ce2c8d34861a",
+    "backport_patch": "6.17.12/platform-x86-hp-wmi-add-omen-16-wf1xxx-fan-support.patch",
+    "commit_report": "Commit message reports readable fan RPMs and pwm1_enable=0 max-fan mode on their tested OMEN 16-wf1xxx (8C78).",
+    "owner_report_contrast": "This owner's Ubuntu 24.04.5 / kernel 7.0.0-56-generic unit reports fan1_input=0, fan2_input=0, pwm1_enable=2 and inability to read fan speed via normal firmware interface. Cause of divergence is UNRESOLVED (do not speculate)."
+  }
+}

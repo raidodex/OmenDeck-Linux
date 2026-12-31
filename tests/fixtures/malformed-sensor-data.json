@@ -1,0 +1,18 @@
+{
+  "fixture_id": "malformed-sensor-data",
+  "dmi": { "sys_vendor": "HP", "product_name": "OMEN Faulty", "board_name": "8C78" },
+  "hwmon": [
+    {
+      "index_name": "hwmon3",
+      "name": "hp",
+      "attributes": {
+        "temp1_input": "250000",
+        "temp2_input": "not_a_number",
+        "fan1_input": "-500",
+        "fan2_input": "99999",
+        "fan3_input": "ERR"
+      }
+    }
+  ],
+  "expected_fan_rpm_read": "error"
+}

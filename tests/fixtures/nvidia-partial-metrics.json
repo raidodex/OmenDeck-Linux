@@ -1,0 +1,7 @@
+{
+  "fixture_id": "nvidia-partial-metrics",
+  "dmi": { "sys_vendor": "HP", "product_name": "OMEN 16", "board_name": "8C78" },
+  "nvidia_smi_csv": "NVIDIA GeForce RTX 4060 Laptop GPU, 620.85.02, P0, 12, [N/A], 8188, 49, [Not Supported]",
+  "expected_present": ["utilization_percent", "memory_total_mib", "temperature_c"],
+  "expected_absent": ["memory_used_mib", "power_draw_w"]
+}

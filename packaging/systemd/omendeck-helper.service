@@ -1,0 +1,28 @@
+[Unit]
+Description=OmenDeck Linux optional allowlisted helper template (disabled by default in v0.1)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/omendeck-privileged-helper
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+# Required only when writing /sys/class/platform-profile; disabled unit is not auto-started.
+ProtectKernelTunables=no
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+ReadWritePaths=-/sys/class/platform-profile -/sys/firmware/acpi/platform_profile
+
+[Install]
+# Not enabled automatically by package install scripts.
+WantedBy=multi-user.target

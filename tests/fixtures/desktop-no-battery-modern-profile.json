@@ -1,0 +1,17 @@
+{
+  "fixture_id": "desktop-no-battery-modern-profile",
+  "os": { "pretty_name": "Debian GNU/Linux 13", "kernel_release": "6.12.0-amd64", "arch": "x86_64" },
+  "dmi": { "sys_vendor": "HP", "product_name": "HP OMEN Test Rig", "board_name": "99ZZ", "board_vendor": "HP" },
+  "cpu": { "model_name": "Intel Core i5-13600K", "architecture": "x86_64" },
+  "modules_loaded": ["hp_wmi"],
+  "platform_profile": {
+    "legacy_acpi_available": false,
+    "class_interface_present": true,
+    "class_name": "hp-wmi",
+    "choices": ["low-power", "balanced", "performance"],
+    "current": "balanced"
+  },
+  "hwmon": [{ "index_name": "hwmon11", "name": "hp", "attributes": { "fan1_input": "2400", "fan2_input": "2300", "pwm1_enable": "2" } }],
+  "nvidia": { "present": false },
+  "battery": null
+}

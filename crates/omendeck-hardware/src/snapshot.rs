@@ -1,0 +1,430 @@
+//! Aggregated hardware snapshot and capability registry builder.
+
+use crate::battery::discover_batteries_detailed;
+use crate::cpu_mem::{read_cpu_info, read_memory_info, CpuStatSample};
+use crate::gpu::query_nvidia_gpu;
+use crate::hp_wmi::probe_hp_wmi;
+use crate::hwmon::scan_hwmon;
+use crate::identity::read_system_identity;
+use crate::platform::discover_platform_profiles_detailed;
+use crate::runner::{CommandRunner, SystemCommandRunner};
+use crate::sysfs::{FsRoot, SafeSysfs};
+use omendeck_core::{
+    BatteryInfo, BoardClassification, CapabilityEntry, CapabilityId, CapabilityRegistry,
+    CapabilityStatus, CpuInfo, FanReading, GpuInfo, HwmonSensor, MemoryInfo, PlatformProfileInfo,
+    SystemIdentity,
+};
+use serde::{Deserialize, Serialize};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Complete point-in-time snapshot assembled safely from read-only providers.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HardwareSnapshot {
+    pub timestamp_ms: u64,
+    pub identity: SystemIdentity,
+    pub board_classification: BoardClassification,
+    pub cpu: CpuInfo,
+    pub memory: MemoryInfo,
+    pub gpu: Option<GpuInfo>,
+    pub batteries: Vec<BatteryInfo>,
+    pub platform_profiles: Vec<PlatformProfileInfo>,
+    pub hwmon_sensors: Vec<HwmonSensor>,
+    pub pwm1_enable_raw: Option<String>,
+    pub hp_wmi_loaded: bool,
+    pub ohman_wmi_device_present: bool,
+    pub capabilities: CapabilityRegistry,
+    pub notes: Vec<String>,
+}
+
+impl HardwareSnapshot {
+    /// Returns true if the snapshot timestamp is older than `max_age_ms` relative to `now_ms`.
+    pub fn is_stale_at(&self, now_ms: u64, max_age_ms: u64) -> bool {
+        now_ms.saturating_sub(self.timestamp_ms) > max_age_ms
+    }
+}
+
+/// Stateful collector retaining only the previous `/proc/stat` sample for CPU delta computation.
+#[derive(Debug)]
+pub struct SnapshotCollector {
+    sysfs: SafeSysfs,
+    prev_cpu_stat: Option<CpuStatSample>,
+}
+
+impl SnapshotCollector {
+    pub fn new(root: FsRoot) -> Self {
+        Self {
+            sysfs: SafeSysfs::new(root),
+            prev_cpu_stat: None,
+        }
+    }
+
+    pub fn collect(&mut self, runner: &dyn CommandRunner) -> HardwareSnapshot {
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+
+        let identity = read_system_identity(&self.sysfs);
+        let board_classification = identity.board_classification();
+        let (mut cpu, new_stat) = read_cpu_info(&self.sysfs, self.prev_cpu_stat);
+        self.prev_cpu_stat = new_stat;
+        let memory = read_memory_info(&self.sysfs);
+        let hwmon = scan_hwmon(&self.sysfs, &board_classification);
+        cpu.package_temp_c = hwmon.cpu_package_temp_c;
+        let platform_scan = discover_platform_profiles_detailed(&self.sysfs);
+        let platform_profiles = platform_scan.profiles;
+        let battery_scan = discover_batteries_detailed(&self.sysfs);
+        let batteries = battery_scan.batteries;
+        let gpu = query_nvidia_gpu(runner);
+        let hp = probe_hp_wmi(&self.sysfs);
+
+        let mut capabilities = CapabilityRegistry::new();
+        let mut notes = Vec::new();
+        for msg in hwmon.anomalies {
+            notes.push(msg);
+        }
+
+        // Identity
+        let id_status = if identity.board_name.is_some() || identity.os_pretty_name.is_some() {
+            CapabilityStatus::SupportedUnverified
+        } else {
+            CapabilityStatus::Unavailable
+        };
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::SystemIdentity,
+            id_status,
+            "/sys/class/dmi/id, /etc/os-release, /proc/version",
+            "Read-only system identification; physical verification pending on v0.1 binary.",
+        ));
+
+        // CPU & Memory
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::CpuTelemetry,
+            if cpu.model_name.is_some() || cpu.usage_percent.is_some() {
+                CapabilityStatus::SupportedUnverified
+            } else {
+                CapabilityStatus::Unavailable
+            },
+            &cpu.source,
+            if cpu.usage_percent.is_none() {
+                "CPU usage requires two /proc/stat samples (delta computed on subsequent polls)."
+            } else {
+                "Live /proc/stat delta computed."
+            },
+        ));
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::MemoryTelemetry,
+            if memory.total_kib.is_some() {
+                CapabilityStatus::SupportedUnverified
+            } else {
+                CapabilityStatus::Unavailable
+            },
+            &memory.source,
+            "Read-only /proc/meminfo reporting.",
+        ));
+
+        // GPU
+        match &gpu {
+            Some(g) => {
+                capabilities.insert(CapabilityEntry::new(
+                    CapabilityId::GpuIdentity,
+                    CapabilityStatus::ReadOnly,
+                    &g.source,
+                    "NVIDIA identity/driver/P-state parsed from nvidia-smi.",
+                ));
+                let has_live = g.utilization_percent.is_some()
+                    || g.memory_used_mib.is_some()
+                    || g.temperature_c.is_some()
+                    || g.power_draw_w.is_some();
+                capabilities.insert(CapabilityEntry::new(
+                    CapabilityId::GpuLiveMetrics,
+                    if has_live {
+                        CapabilityStatus::ReadOnly
+                    } else {
+                        CapabilityStatus::Unavailable
+                    },
+                    &g.source,
+                    if has_live {
+                        "Live GPU metrics reported by nvidia-smi."
+                    } else {
+                        "Utilization, VRAM, temperature, and power were unavailable; P-state alone never implies load."
+                    },
+                ));
+            }
+            None => {
+                capabilities.insert(CapabilityEntry::new(
+                    CapabilityId::GpuIdentity,
+                    CapabilityStatus::Unavailable,
+                    "nvidia-smi",
+                    "nvidia-smi unavailable or returned no GPU row.",
+                ));
+                capabilities.insert(CapabilityEntry::new(
+                    CapabilityId::GpuLiveMetrics,
+                    CapabilityStatus::Unavailable,
+                    "nvidia-smi",
+                    "No live GPU metrics available.",
+                ));
+            }
+        }
+
+        // Battery
+        let (bat_status, bat_reason) = if !batteries.is_empty() {
+            (
+                CapabilityStatus::ReadOnly,
+                "Dynamic battery enumeration active.",
+            )
+        } else if !battery_scan.permission_denied.is_empty() {
+            (
+                CapabilityStatus::PermissionDenied,
+                "Permission denied reading /sys/class/power_supply.",
+            )
+        } else {
+            (
+                CapabilityStatus::Unavailable,
+                "No power_supply device with type=Battery found.",
+            )
+        };
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::BatteryTelemetry,
+            bat_status,
+            "/sys/class/power_supply",
+            bat_reason,
+        ));
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::BatteryChargeLimit,
+            if hp.charge_limit_path_present {
+                CapabilityStatus::DisabledBySafety
+            } else {
+                CapabilityStatus::Unavailable
+            },
+            "/sys/devices/platform/hp-wmi/battery_charge_mode",
+            "Not exposed by mainline hp_wmi on 8C78; out-of-tree writes are disabled in v0.1.",
+        ));
+
+        // hwmon
+        let (hwmon_status, hwmon_reason) = if !hwmon.sensors.is_empty() {
+            (
+                CapabilityStatus::ReadOnly,
+                if hwmon.has_hp_hwmon {
+                    "Dynamic scan located hwmon device named 'hp' without hardcoded index."
+                } else {
+                    "Dynamic scan found no hwmon device named 'hp'."
+                },
+            )
+        } else if !hwmon.permission_denied.is_empty() {
+            (
+                CapabilityStatus::PermissionDenied,
+                "Permission denied reading /sys/class/hwmon.",
+            )
+        } else {
+            (
+                CapabilityStatus::Unavailable,
+                "No readable hwmon sensors found.",
+            )
+        };
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::HwmonSensors,
+            hwmon_status,
+            "/sys/class/hwmon/*",
+            hwmon_reason,
+        ));
+
+        // hp_wmi & ohman-wmi presence
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::HpWmiModule,
+            if hp.hp_wmi_loaded {
+                CapabilityStatus::SupportedUnverified
+            } else {
+                CapabilityStatus::Unavailable
+            },
+            &hp.hp_wmi_source,
+            if hp.hp_wmi_loaded {
+                "Upstream hp_wmi module detected (untouched by OmenDeck Linux)."
+            } else {
+                "hp_wmi module not detected in /sys/module or /proc/modules."
+            },
+        ));
+
+        if hp.ohman_wmi_device_present {
+            notes.push("Detected /dev/ohman-wmi node (presence check only; OmenDeck Linux never opens or calls it).".to_string());
+        }
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::ThirdPartyOhmanWmi,
+            if hp.ohman_wmi_device_present {
+                CapabilityStatus::PartiallyReported
+            } else {
+                CapabilityStatus::Unavailable
+            },
+            "/dev/ohman-wmi (stat only)",
+            "OHMAN lists 8C78 without a verified checkmark; owner reported >4,800 RPM EC override externally. Never accessed by v0.1.",
+        ));
+
+        // Platform profile
+        if let Some(primary) = platform_profiles.first() {
+            if primary.deprecated_interface {
+                notes.push(
+                    "Using deprecated legacy /sys/firmware/acpi/platform_profile fallback (class device absent; kernel removal intended after 2028 LTS)."
+                        .to_string(),
+                );
+            }
+            capabilities.insert(CapabilityEntry::new(
+                CapabilityId::PlatformProfileRead,
+                CapabilityStatus::ReadOnly,
+                &primary.source_path,
+                format!(
+                    "Detected {} interface ({} choices).",
+                    primary.interface_kind,
+                    primary.choices.len()
+                ),
+            ));
+            capabilities.insert(CapabilityEntry::new(
+                CapabilityId::PlatformProfileWrite,
+                CapabilityStatus::DisabledBySafety,
+                &primary.source_path,
+                "Helper & Polkit allowlist exist, but live writes are disabled until physical validation on 8C78.",
+            ));
+        } else if !platform_scan.permission_denied.is_empty() {
+            capabilities.insert(CapabilityEntry::new(
+                CapabilityId::PlatformProfileRead,
+                CapabilityStatus::PermissionDenied,
+                "/sys/class/platform-profile, /sys/firmware/acpi/platform_profile",
+                "Permission denied reading platform-profile attributes.",
+            ));
+            capabilities.insert(CapabilityEntry::new(
+                CapabilityId::PlatformProfileWrite,
+                CapabilityStatus::PermissionDenied,
+                "/sys/class/platform-profile",
+                "Permission denied inspecting platform-profile provider.",
+            ));
+        } else {
+            capabilities.insert(CapabilityEntry::new(
+                CapabilityId::PlatformProfileRead,
+                CapabilityStatus::Unavailable,
+                "/sys/class/platform-profile, /sys/firmware/acpi/platform_profile",
+                "No platform-profile provider detected.",
+            ));
+            capabilities.insert(CapabilityEntry::new(
+                CapabilityId::PlatformProfileWrite,
+                CapabilityStatus::Unavailable,
+                "/sys/class/platform-profile",
+                "No writable platform-profile provider detected.",
+            ));
+        }
+
+        // Fans & PWM honesty
+        let fan_readings: Vec<FanReading> =
+            hwmon.sensors.iter().filter_map(|s| s.fan_reading).collect();
+        let (fan_status, fan_reason) = if fan_readings.is_empty() {
+            (
+                CapabilityStatus::Unavailable,
+                "No fan*_input attributes found in hwmon.",
+            )
+        } else if fan_readings
+            .iter()
+            .all(|r| matches!(r, FanReading::Unavailable))
+        {
+            (
+                CapabilityStatus::Error,
+                "Fan sensor attributes returned malformed, negative, or implausible values.",
+            )
+        } else if fan_readings
+            .iter()
+            .all(|r| matches!(r, FanReading::UnverifiedZero | FanReading::Unavailable))
+        {
+            notes.push(
+                "Fan RPM attributes returned raw 0. Classified as UnverifiedZero (NOT confirmed stopped). Upstream commit fb146a38cb11 conflicts with the 8C78 owner report; root cause is unresolved."
+                    .to_string(),
+            );
+            (
+                CapabilityStatus::ObservedUnresolved,
+                "Raw 0 RPM observed; owner reports HP firmware blocks EC fan reads (diverges from upstream fb146a38cb11). Not shown as stopped.",
+            )
+        } else {
+            (
+                CapabilityStatus::ReadOnly,
+                "Positive fan RPM observed via hwmon (read-only).",
+            )
+        };
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::FanRpmRead,
+            fan_status,
+            "/sys/class/hwmon/*/fan*_input",
+            fan_reason,
+        ));
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::FanControlWrite,
+            CapabilityStatus::DisabledBySafety,
+            "/sys/class/hwmon/*/pwm1_enable",
+            "Automatic fan overrides and custom curves are disabled in v0.1 until fan feedback is verified.",
+        ));
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::PwmModeRead,
+            if hwmon.pwm1_enable_raw.is_some() {
+                CapabilityStatus::ObservedUnresolved
+            } else {
+                CapabilityStatus::Unavailable
+            },
+            hwmon
+                .pwm1_enable_source
+                .as_deref()
+                .unwrap_or("/sys/class/hwmon/*/pwm1_enable"),
+            if let Some(raw) = &hwmon.pwm1_enable_raw {
+                format!("Observed raw pwm1_enable={raw}; not interpreted with undocumented assumptions or modified.")
+            } else {
+                "pwm1_enable attribute not present on hp hwmon.".to_string()
+            },
+        ));
+
+        // Optional / disabled v0.1 surfaces
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::KeyboardRgb,
+            if hp.rgb_led_paths_present {
+                CapabilityStatus::ReadOnly
+            } else {
+                CapabilityStatus::Unavailable
+            },
+            "/sys/class/leds/hp::*",
+            "No confirmed keyboard RGB interface on mainline hp_wmi for 8C78.",
+        ));
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::GpuMuxSwitch,
+            if hp.gpu_mux_path_present {
+                CapabilityStatus::DisabledBySafety
+            } else {
+                CapabilityStatus::Unavailable
+            },
+            "/sys/devices/platform/hp-wmi/gpu_mux_mode",
+            "GPU MUX switching requires out-of-tree/unverified firmware support; disabled in v0.1.",
+        ));
+        capabilities.insert(CapabilityEntry::new(
+            CapabilityId::RawEcAccess,
+            CapabilityStatus::DisabledBySafety,
+            "EC / WMI mailbox",
+            "Zero raw embedded controller writes and zero custom DKMS modules in v0.1.",
+        ));
+
+        HardwareSnapshot {
+            timestamp_ms: now_ms,
+            identity,
+            board_classification,
+            cpu,
+            memory,
+            gpu,
+            batteries,
+            platform_profiles,
+            hwmon_sensors: hwmon.sensors,
+            pwm1_enable_raw: hwmon.pwm1_enable_raw,
+            hp_wmi_loaded: hp.hp_wmi_loaded,
+            ohman_wmi_device_present: hp.ohman_wmi_device_present,
+            capabilities,
+            notes,
+        }
+    }
+}
+
+/// Convenience one-shot snapshot over the live Linux host.
+pub fn collect_snapshot() -> HardwareSnapshot {
+    let mut collector = SnapshotCollector::new(FsRoot::host());
+    let runner = SystemCommandRunner::new();
+    collector.collect(&runner)
+}

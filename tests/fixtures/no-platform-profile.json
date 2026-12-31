@@ -1,0 +1,7 @@
+{
+  "fixture_id": "no-platform-profile",
+  "dmi": { "sys_vendor": "HP", "product_name": "OMEN Legacy", "board_name": "8600" },
+  "platform_profile": null,
+  "expected_platform_profile_read": "unavailable",
+  "expected_platform_profile_write": "unavailable"
+}

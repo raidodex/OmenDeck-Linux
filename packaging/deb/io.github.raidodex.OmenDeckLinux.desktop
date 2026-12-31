@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OmenDeck Linux
+GenericName=Hardware Diagnostics
+Comment=Read-only-first hardware monitoring and diagnostics for HP OMEN laptops
+Exec=omendeck-linux-gui
+Icon=io.github.raidodex.OmenDeckLinux
+Terminal=false
+Categories=System;Monitor;Utility;
+Keywords=hp;omen;thermal;battery;diagnostics;hwmon;
+StartupNotify=true

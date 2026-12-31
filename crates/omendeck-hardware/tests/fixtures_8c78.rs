@@ -1,0 +1,519 @@
+use omendeck_core::{
+    BoardClassification, CapabilityId, CapabilityStatus, FanReading, OmenDeckError,
+};
+use omendeck_hardware::{CommandOutput, CommandRunner, FsRoot, SafeSysfs, SnapshotCollector};
+use std::error::Error;
+use std::fs;
+use std::path::Path;
+use tempfile::TempDir;
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+#[derive(Debug)]
+struct MockNvidiaRunner {
+    result: Result<CommandOutput, OmenDeckError>,
+}
+
+impl MockNvidiaRunner {
+    fn ok(stdout: &str) -> Self {
+        Self {
+            result: Ok(CommandOutput {
+                status_code: Some(0),
+                stdout: stdout.to_string(),
+                stderr: String::new(),
+            }),
+        }
+    }
+
+    fn missing() -> Self {
+        Self {
+            result: Err(OmenDeckError::Unavailable("nvidia-smi missing".to_string())),
+        }
+    }
+
+    fn timeout() -> Self {
+        Self {
+            result: Err(OmenDeckError::Unavailable(
+                "command timed out after 3000 ms: nvidia-smi".to_string(),
+            )),
+        }
+    }
+}
+
+impl CommandRunner for MockNvidiaRunner {
+    fn run(&self, program: &str, _args: &[&str]) -> Result<CommandOutput, OmenDeckError> {
+        if program == "nvidia-smi" {
+            match &self.result {
+                Ok(out) => Ok(out.clone()),
+                Err(OmenDeckError::Unavailable(msg)) => {
+                    Err(OmenDeckError::Unavailable(msg.clone()))
+                }
+                Err(_) => Err(OmenDeckError::Unavailable("mock error".to_string())),
+            }
+        } else {
+            Err(OmenDeckError::Unavailable(program.to_string()))
+        }
+    }
+}
+
+fn write_file(base: &Path, rel: &str, content: &str) -> TestResult {
+    let full = base.join(rel);
+    if let Some(parent) = full.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(full, content)?;
+    Ok(())
+}
+
+#[test]
+fn fixture_01_8c78_keeps_zero_fans_unverified_and_uses_legacy_fallback() -> TestResult {
+    let tmp = TempDir::new()?;
+    let r = tmp.path();
+
+    write_file(
+        r,
+        "usr/lib/os-release",
+        "PRETTY_NAME=\"Ubuntu 24.04.5 LTS\"\n",
+    )?;
+    write_file(r, "proc/sys/kernel/osrelease", "7.0.0-56-generic\n")?;
+    write_file(r, "sys/class/dmi/id/sys_vendor", "HP\n")?;
+    write_file(
+        r,
+        "sys/class/dmi/id/product_name",
+        "OMEN by HP Gaming Laptop 16-wf1xxx\n",
+    )?;
+    write_file(r, "sys/class/dmi/id/board_name", "8C78\n")?;
+    write_file(r, "sys/class/dmi/id/board_vendor", "HP\n")?;
+    write_file(r, "sys/class/dmi/id/product_serial", "SECRET_SERIAL_123\n")?;
+    write_file(r, "proc/modules", "hp_wmi 32768 0 - Live 0x0\n")?;
+    write_file(
+        r,
+        "sys/firmware/acpi/platform_profile_choices",
+        "low-power balanced performance\n",
+    )?;
+    write_file(r, "sys/firmware/acpi/platform_profile", "performance\n")?;
+    write_file(r, "sys/class/hwmon/hwmon7/name", "hp\n")?;
+    write_file(r, "sys/class/hwmon/hwmon7/fan1_input", "0\n")?;
+    write_file(r, "sys/class/hwmon/hwmon7/fan2_input", "0\n")?;
+    write_file(r, "sys/class/hwmon/hwmon7/pwm1_enable", "2\n")?;
+
+    let runner = MockNvidiaRunner::ok(
+        "NVIDIA GeForce RTX 4060 Laptop GPU, 620.85.02, P0, [N/A], [N/A], [N/A], [N/A], [N/A]\n",
+    );
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(r));
+    let snap = collector.collect(&runner);
+
+    assert_eq!(
+        snap.board_classification,
+        BoardClassification::Omen8c78UnresolvedFan
+    );
+    assert_eq!(
+        snap.identity.os_pretty_name.as_deref(),
+        Some("Ubuntu 24.04.5 LTS")
+    );
+    assert!(snap.hp_wmi_loaded);
+    assert_eq!(snap.platform_profiles.len(), 1);
+    assert!(snap.platform_profiles[0].deprecated_interface);
+    assert_eq!(
+        snap.platform_profiles[0].current.as_deref(),
+        Some("performance")
+    );
+    assert_eq!(snap.pwm1_enable_raw.as_deref(), Some("2"));
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::FanRpmRead),
+        CapabilityStatus::ObservedUnresolved
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::FanControlWrite),
+        CapabilityStatus::DisabledBySafety
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::GpuLiveMetrics),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::RawEcAccess),
+        CapabilityStatus::DisabledBySafety
+    );
+    assert_eq!(
+        snap.capabilities
+            .status_of(CapabilityId::ThirdPartyOhmanWmi),
+        CapabilityStatus::Unavailable
+    );
+    let fans: Vec<FanReading> = snap
+        .hwmon_sensors
+        .iter()
+        .filter_map(|s| s.fan_reading)
+        .collect();
+    assert_eq!(
+        fans,
+        vec![FanReading::UnverifiedZero, FanReading::UnverifiedZero]
+    );
+    assert!(fans.iter().all(|f| f.chartable_rpm().is_none()));
+    Ok(())
+}
+
+#[test]
+fn fixture_02_unknown_laptop_discovers_battery_and_cpu_delta() -> TestResult {
+    let tmp = TempDir::new()?;
+    let r = tmp.path();
+
+    write_file(r, "sys/class/dmi/id/sys_vendor", "ExampleCorp\n")?;
+    write_file(r, "sys/class/dmi/id/board_name", "UNKNOWN1\n")?;
+    write_file(r, "proc/stat", "cpu  100 0 50 850 0 0 0 0\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/type", "Battery\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/capacity", "82\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/energy_full", "50000000\n")?;
+    write_file(
+        r,
+        "sys/class/power_supply/BAT1/energy_full_design",
+        "60000000\n",
+    )?;
+
+    let runner = MockNvidiaRunner::missing();
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(r));
+    let first = collector.collect(&runner);
+    assert_eq!(first.cpu.usage_percent, None);
+    assert_eq!(first.batteries.len(), 1);
+    assert_eq!(first.batteries[0].capacity_percent, Some(82));
+
+    write_file(r, "proc/stat", "cpu  150 0 100 900 0 0 0 0\n")?;
+    let second = collector.collect(&runner);
+    let usage = second.cpu.usage_percent.ok_or("missing cpu usage")?;
+    assert!((usage - 66.66).abs() < 1.0);
+    Ok(())
+}
+
+#[test]
+fn fixture_03_desktop_modern_platform_profile_preferred_over_legacy() -> TestResult {
+    let tmp = TempDir::new()?;
+    let r = tmp.path();
+
+    write_file(
+        r,
+        "sys/class/platform-profile/platform-profile-0/name",
+        "hp-wmi\n",
+    )?;
+    write_file(
+        r,
+        "sys/class/platform-profile/platform-profile-0/choices",
+        "low-power balanced performance\n",
+    )?;
+    write_file(
+        r,
+        "sys/class/platform-profile/platform-profile-0/profile",
+        "balanced\n",
+    )?;
+    write_file(r, "sys/firmware/acpi/platform_profile", "performance\n")?;
+    write_file(r, "sys/class/hwmon/hwmon11/name", "hp\n")?;
+    write_file(r, "sys/class/hwmon/hwmon11/fan1_input", "2400\n")?;
+
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(r));
+    let snap = collector.collect(&MockNvidiaRunner::missing());
+
+    assert!(snap.batteries.is_empty());
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::BatteryTelemetry),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(snap.platform_profiles.len(), 1);
+    assert!(!snap.platform_profiles[0].deprecated_interface);
+    assert_eq!(snap.platform_profiles[0].interface_kind, "class");
+    assert_eq!(
+        snap.platform_profiles[0].current.as_deref(),
+        Some("balanced")
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::FanRpmRead),
+        CapabilityStatus::ReadOnly
+    );
+    Ok(())
+}
+
+#[test]
+fn fixture_04_and_05_nvidia_missing_timeout_and_partial_metrics() -> TestResult {
+    let tmp = TempDir::new()?;
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(tmp.path()));
+
+    let missing = collector.collect(&MockNvidiaRunner::missing());
+    assert!(missing.gpu.is_none());
+    assert_eq!(
+        missing.capabilities.status_of(CapabilityId::GpuIdentity),
+        CapabilityStatus::Unavailable
+    );
+
+    let timed_out = collector.collect(&MockNvidiaRunner::timeout());
+    assert!(timed_out.gpu.is_none());
+
+    let partial = collector.collect(&MockNvidiaRunner::ok(
+        "NVIDIA GeForce RTX 4060 Laptop GPU, 620.85.02, P0, 12, [N/A], 8188, 49, [Not Supported]\n",
+    ));
+    let gpu = partial.gpu.ok_or("missing partial gpu")?;
+    assert_eq!(gpu.utilization_percent, Some(12.0));
+    assert_eq!(gpu.memory_used_mib, None);
+    assert_eq!(gpu.memory_total_mib, Some(8188));
+    assert_eq!(gpu.temperature_c, Some(49.0));
+    assert_eq!(gpu.power_draw_w, None);
+    assert_eq!(
+        partial.capabilities.status_of(CapabilityId::GpuLiveMetrics),
+        CapabilityStatus::ReadOnly
+    );
+    Ok(())
+}
+
+#[test]
+fn fixture_06_07_08_missing_profile_missing_hwmon_and_malformed_sensors() -> TestResult {
+    let tmp = TempDir::new()?;
+    let r = tmp.path();
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(r));
+
+    let empty = collector.collect(&MockNvidiaRunner::missing());
+    assert_eq!(
+        empty
+            .capabilities
+            .status_of(CapabilityId::PlatformProfileRead),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        empty.capabilities.status_of(CapabilityId::HwmonSensors),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        empty.capabilities.status_of(CapabilityId::FanRpmRead),
+        CapabilityStatus::Unavailable
+    );
+
+    write_file(r, "sys/class/hwmon/hwmon3/name", "hp\n")?;
+    write_file(r, "sys/class/hwmon/hwmon3/temp1_input", "250000\n")?;
+    write_file(r, "sys/class/hwmon/hwmon3/temp2_input", "not_a_number\n")?;
+    write_file(r, "sys/class/hwmon/hwmon3/fan1_input", "-500\n")?;
+    write_file(r, "sys/class/hwmon/hwmon3/fan2_input", "99999\n")?;
+    write_file(r, "sys/class/hwmon/hwmon3/fan3_input", "ERR\n")?;
+    write_file(
+        r,
+        "proc/meminfo",
+        "MemTotal: 1000 kB\nMemAvailable: 2000 kB\n",
+    )?;
+
+    let bad = collector.collect(&MockNvidiaRunner::missing());
+    assert_eq!(
+        bad.capabilities.status_of(CapabilityId::FanRpmRead),
+        CapabilityStatus::Error
+    );
+    assert!(bad.notes.iter().any(|n| n.contains("negative")));
+    assert!(bad.notes.iter().any(|n| n.contains("implausible")));
+    assert!(bad.notes.iter().any(|n| n.contains("malformed")));
+    assert_eq!(bad.memory.used_percent(), None);
+    Ok(())
+}
+
+#[test]
+fn fixture_09_and_10_disappearing_battery_and_sensor_and_stale_check() -> TestResult {
+    let tmp = TempDir::new()?;
+    let r = tmp.path();
+    write_file(r, "sys/class/power_supply/BAT1/type", "Battery\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/capacity", "75\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/status", "Discharging\n")?;
+    write_file(r, "sys/class/hwmon/hwmon5/name", "hp\n")?;
+    write_file(r, "sys/class/hwmon/hwmon5/fan1_input", "2800\n")?;
+
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(r));
+    let p1 = collector.collect(&MockNvidiaRunner::missing());
+    assert_eq!(
+        p1.capabilities.status_of(CapabilityId::BatteryTelemetry),
+        CapabilityStatus::ReadOnly
+    );
+    assert_eq!(
+        p1.capabilities.status_of(CapabilityId::FanRpmRead),
+        CapabilityStatus::ReadOnly
+    );
+    assert!(p1.is_stale_at(p1.timestamp_ms + 10_000, 6_000));
+
+    // Remove battery and hwmon sensor mid-run.
+    fs::remove_dir_all(r.join("sys/class/power_supply/BAT1"))?;
+    fs::remove_dir_all(r.join("sys/class/hwmon/hwmon5"))?;
+
+    let p2 = collector.collect(&MockNvidiaRunner::missing());
+    assert!(p2.batteries.is_empty());
+    assert_eq!(
+        p2.capabilities.status_of(CapabilityId::BatteryTelemetry),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        p2.capabilities.status_of(CapabilityId::FanRpmRead),
+        CapabilityStatus::Unavailable
+    );
+    Ok(())
+}
+
+#[test]
+fn ohman_device_node_presence_is_partially_reported_without_opening() -> TestResult {
+    let tmp = TempDir::new()?;
+    write_file(tmp.path(), "dev/ohman-wmi", "")?;
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(tmp.path()));
+    let snap = collector.collect(&MockNvidiaRunner::missing());
+    assert!(snap.ohman_wmi_device_present);
+    assert_eq!(
+        snap.capabilities
+            .status_of(CapabilityId::ThirdPartyOhmanWmi),
+        CapabilityStatus::PartiallyReported
+    );
+    Ok(())
+}
+
+#[test]
+fn fixture_11_unsupported_hardware_reports_clean_unavailable() -> TestResult {
+    let tmp = TempDir::new()?;
+    let r = tmp.path();
+    write_file(r, "sys/class/dmi/id/sys_vendor", "UnknownOEM\n")?;
+    write_file(r, "sys/class/dmi/id/product_name", "Experimental Board X1\n")?;
+    write_file(r, "sys/class/dmi/id/board_name", "UNSUP0\n")?;
+
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(r));
+    let snap = collector.collect(&MockNvidiaRunner::missing());
+    assert_eq!(
+        snap.board_classification,
+        BoardClassification::GenericUnknown
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::HpWmiModule),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        snap.capabilities
+            .status_of(CapabilityId::PlatformProfileRead),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::HwmonSensors),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::FanRpmRead),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::BatteryTelemetry),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::GpuIdentity),
+        CapabilityStatus::Unavailable
+    );
+    Ok(())
+}
+
+#[test]
+fn fixture_11_unsupported_hardware_reports_clean_unavailable() -> TestResult {
+    let tmp = TempDir::new()?;
+    let r = tmp.path();
+    write_file(r, "sys/class/dmi/id/sys_vendor", "UnknownOEM\n")?;
+    write_file(
+        r,
+        "sys/class/dmi/id/product_name",
+        "Experimental Board X1\n",
+    )?;
+    write_file(r, "sys/class/dmi/id/board_name", "UNSUP0\n")?;
+
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(r));
+    let snap = collector.collect(&MockNvidiaRunner::missing());
+    assert_eq!(
+        snap.board_classification,
+        BoardClassification::GenericUnknown
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::HpWmiModule),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        snap.capabilities
+            .status_of(CapabilityId::PlatformProfileRead),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::HwmonSensors),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::FanRpmRead),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::BatteryTelemetry),
+        CapabilityStatus::Unavailable
+    );
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::GpuIdentity),
+        CapabilityStatus::Unavailable
+    );
+    Ok(())
+}
+
+#[test]
+fn safe_sysfs_rejects_traversal_and_oversized_reads() -> TestResult {
+    let tmp = TempDir::new()?;
+    write_file(tmp.path(), "small.txt", "ok\n")?;
+    write_file(tmp.path(), "big.txt", &"x".repeat(128))?;
+
+    let sysfs = SafeSysfs::with_max_bytes(FsRoot::from_path(tmp.path()), 64);
+    assert!(matches!(
+        sysfs.read_trimmed("../etc/passwd"),
+        Err(OmenDeckError::UnsafePath(_))
+    ));
+    assert!(matches!(
+        sysfs.read_trimmed("/etc/passwd"),
+        Err(OmenDeckError::UnsafePath(_))
+    ));
+    assert!(matches!(
+        sysfs.read_trimmed("foo\0bar"),
+        Err(OmenDeckError::UnsafePath(_))
+    ));
+    assert!(matches!(
+        sysfs.read_trimmed("big.txt"),
+        Err(OmenDeckError::SizeLimitExceeded(_))
+    ));
+    assert_eq!(sysfs.read_trimmed("small.txt")?, "ok");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_sysfs_allows_internal_class_symlink_and_rejects_escapes_and_chmod000() -> TestResult {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let tmp = TempDir::new()?;
+    let outside = TempDir::new()?;
+    let r = tmp.path();
+
+    write_file(outside.path(), "secret", "nope")?;
+    write_file(r, "sys/devices/platform/hp-wmi/hwmon/hwmon7/name", "hp\n")?;
+    fs::create_dir_all(r.join("sys/class/hwmon"))?;
+    symlink(
+        r.join("sys/devices/platform/hp-wmi/hwmon/hwmon7"),
+        r.join("sys/class/hwmon/hwmon7"),
+    )?;
+    symlink(outside.path(), r.join("sys/class/hwmon/hwmon9"))?;
+
+    let sysfs = SafeSysfs::new(FsRoot::from_path(r));
+    assert_eq!(sysfs.read_trimmed("sys/class/hwmon/hwmon7/name")?, "hp");
+    assert!(matches!(
+        sysfs.read_trimmed("sys/class/hwmon/hwmon9/secret"),
+        Err(OmenDeckError::UnsafePath(_))
+    ));
+
+    // Permission denied path test (non-root POSIX).
+    let restricted = r.join("sys/firmware/acpi");
+    fs::create_dir_all(&restricted)?;
+    let pf = restricted.join("platform_profile");
+    fs::write(&pf, "balanced\n")?;
+    fs::set_permissions(&pf, fs::Permissions::from_mode(0o000))?;
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(r));
+    let snap = collector.collect(&MockNvidiaRunner::missing());
+    let _ = fs::set_permissions(&pf, fs::Permissions::from_mode(0o644));
+    assert_eq!(
+        snap.capabilities
+            .status_of(CapabilityId::PlatformProfileRead),
+        CapabilityStatus::PermissionDenied
+    );
+    Ok(())
+}

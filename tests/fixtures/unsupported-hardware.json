@@ -1,0 +1,22 @@
+{
+  "fixture_id": "unsupported-hardware",
+  "dmi": {
+    "sys_vendor": "UnknownOEM",
+    "product_name": "Experimental Board X1",
+    "board_name": "UNSUP0"
+  },
+  "modules_loaded": [],
+  "platform_profile": null,
+  "hwmon": [],
+  "nvidia": { "present": false },
+  "battery": null,
+  "expected_classification": "generic_unknown",
+  "expected_statuses": {
+    "hp_wmi_module": "unavailable",
+    "platform_profile_read": "unavailable",
+    "hwmon_sensors": "unavailable",
+    "fan_rpm_read": "unavailable",
+    "battery_telemetry": "unavailable",
+    "gpu_identity": "unavailable"
+  }
+}
