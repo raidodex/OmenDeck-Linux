@@ -408,52 +408,6 @@ fn fixture_11_unsupported_hardware_reports_clean_unavailable() -> TestResult {
 }
 
 #[test]
-fn fixture_11_unsupported_hardware_reports_clean_unavailable() -> TestResult {
-    let tmp = TempDir::new()?;
-    let r = tmp.path();
-    write_file(r, "sys/class/dmi/id/sys_vendor", "UnknownOEM\n")?;
-    write_file(
-        r,
-        "sys/class/dmi/id/product_name",
-        "Experimental Board X1\n",
-    )?;
-    write_file(r, "sys/class/dmi/id/board_name", "UNSUP0\n")?;
-
-    let mut collector = SnapshotCollector::new(FsRoot::from_path(r));
-    let snap = collector.collect(&MockNvidiaRunner::missing());
-    assert_eq!(
-        snap.board_classification,
-        BoardClassification::GenericUnknown
-    );
-    assert_eq!(
-        snap.capabilities.status_of(CapabilityId::HpWmiModule),
-        CapabilityStatus::Unavailable
-    );
-    assert_eq!(
-        snap.capabilities
-            .status_of(CapabilityId::PlatformProfileRead),
-        CapabilityStatus::Unavailable
-    );
-    assert_eq!(
-        snap.capabilities.status_of(CapabilityId::HwmonSensors),
-        CapabilityStatus::Unavailable
-    );
-    assert_eq!(
-        snap.capabilities.status_of(CapabilityId::FanRpmRead),
-        CapabilityStatus::Unavailable
-    );
-    assert_eq!(
-        snap.capabilities.status_of(CapabilityId::BatteryTelemetry),
-        CapabilityStatus::Unavailable
-    );
-    assert_eq!(
-        snap.capabilities.status_of(CapabilityId::GpuIdentity),
-        CapabilityStatus::Unavailable
-    );
-    Ok(())
-}
-
-#[test]
 fn safe_sysfs_rejects_traversal_and_oversized_reads() -> TestResult {
     let tmp = TempDir::new()?;
     write_file(tmp.path(), "small.txt", "ok\n")?;
