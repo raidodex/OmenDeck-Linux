@@ -286,6 +286,25 @@ mod tests {
             handle_request_json(flag_like, &root, true),
             Err(OmenDeckError::InvalidRequest(_))
         ));
+
+        assert!(matches!(
+            handle_request_json(b"", &root, true),
+            Err(OmenDeckError::InvalidRequest(_))
+        ));
+        assert!(matches!(
+            handle_request_json(b"{oops", &root, true),
+            Err(OmenDeckError::InvalidRequest(_))
+        ));
+        let non_digit = br#"{"op":"set_platform_profile","provider":"sys/class/platform-profile/platform-profile-abc","value":"balanced"}"#;
+        assert!(matches!(
+            handle_request_json(non_digit, &root, true),
+            Err(OmenDeckError::UnsafePath(_))
+        ));
+        let uppercase = br#"{"op":"set_platform_profile","value":"PERFORMANCE"}"#;
+        assert!(matches!(
+            handle_request_json(uppercase, &root, true),
+            Err(OmenDeckError::InvalidRequest(_))
+        ));
         Ok(())
     }
 
@@ -312,6 +331,19 @@ mod tests {
             Err(OmenDeckError::UnsafePath(_))
         ));
         assert_eq!(fs::read_to_string(&victim)?, "original");
+
+        // Directory symlink escaping sys root must also be rejected.
+        let tmp2 = TempDir::new()?;
+        fs::create_dir_all(tmp2.path().join("sys/class/platform-profile"))?;
+        symlink(
+            outside.path(),
+            tmp2.path()
+                .join("sys/class/platform-profile/platform-profile-0"),
+        )?;
+        assert!(matches!(
+            handle_request_json(req, &FsRoot::from_path(tmp2.path()), true),
+            Err(OmenDeckError::UnsafePath(_))
+        ));
         Ok(())
     }
 }

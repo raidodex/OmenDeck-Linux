@@ -459,6 +459,16 @@ fn unix_sysfs_allows_internal_class_symlink_and_rejects_escapes_and_chmod000() -
         Err(OmenDeckError::UnsafePath(_))
     ));
 
+    // Leaf attribute symlink must also be rejected even inside sys/class/hwmon.
+    symlink(
+        outside.path().join("secret"),
+        r.join("sys/devices/platform/hp-wmi/hwmon/hwmon7/temp1_input"),
+    )?;
+    assert!(matches!(
+        sysfs.read_trimmed("sys/class/hwmon/hwmon7/temp1_input"),
+        Err(OmenDeckError::UnsafePath(_))
+    ));
+
     // Permission denied path test (non-root POSIX).
     let restricted = r.join("sys/firmware/acpi");
     fs::create_dir_all(&restricted)?;

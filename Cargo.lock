@@ -598,7 +598,6 @@ name = "omendeck-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
- "omendeck-core",
  "omendeck-diagnostics",
  "omendeck-hardware",
  "serde_json",

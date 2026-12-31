@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   headless-rust:
-    name: Headless Rust (fmt, check, clippy, test, CLI smoke)
+    name: Headless Rust (fmt, check, clippy, test, audit, CLI smoke)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -19,16 +19,24 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
       - name: Record toolchain versions
         run: |
           rustc --version
           cargo --version
           rustfmt --version
           cargo clippy --version
+          cargo audit --version
       - run: cargo fmt --all -- --check
+      - run: cargo build --locked
       - run: cargo check --all-targets --locked
-      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - run: cargo test --locked
+      - run: cargo test --doc --locked
+      - name: RustSec dependency audit
+        run: cargo audit
       - run: cargo build --release --locked -p omendeck-cli -p omendeck-privileged-helper
       - name: CLI smoke test against synthetic 8C78 sysfs root
         run: |
@@ -61,7 +69,7 @@ jobs:
           fi
 
   gtk4-ui-and-deb:
-    name: GTK4 UI, Ubuntu 24.04 .deb & Install/Remove Smoke
+    name: GTK4 UI, Xvfb Smoke, .deb, Lintian & Install/Purge
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -69,12 +77,13 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Install GTK4 & Libadwaita development headers
+      - name: Install GTK4, Libadwaita, packaging & Xvfb tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libgtk-4-dev libadwaita-1-dev \
-            desktop-file-utils appstream lintian dpkg-dev
+            desktop-file-utils appstream lintian dpkg-dev \
+            xvfb dbus-x11 xdotool x11-utils scrot
           pkg-config --modversion gtk4 libadwaita-1
       - name: Check version consistency across manifests
         run: |
@@ -84,9 +93,10 @@ jobs:
           test "$V_CARGO" = "$V_DEB"
           test "$V_CARGO" = "$V_SH"
           grep -q "version=\"$V_CARGO\"" packaging/appstream/io.github.raidodex.OmenDeckLinux.metainfo.xml
-      - run: cargo check -p omendeck-ui --all-targets --locked
-      - run: cargo clippy -p omendeck-ui --all-targets --locked -- -D warnings
+      - run: cargo build --workspace --locked
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - run: cargo test --workspace --doc --locked
       - run: cargo build --release --workspace --locked
       - name: Validate desktop entry & AppStream metadata
         run: |
@@ -99,22 +109,90 @@ jobs:
           dpkg-deb --contents dist/omendeck-linux_0.1.0_amd64.deb
           cat dist/SHA256SUMS.txt
           lintian --no-tag-display-limit dist/omendeck-linux_0.1.0_amd64.deb
-      - name: Disposable install & purge verification
+      - name: Install .deb and run Xvfb GTK4 GUI smoke test (all 8 views + close)
         run: |
           sudo apt-get install -y ./dist/omendeck-linux_0.1.0_amd64.deb
           omendeck-linux --help >/dev/null
           test -x /usr/bin/omendeck-linux-gui
           test -x /usr/libexec/omendeck-privileged-helper
           test ! -e /etc/systemd/system/multi-user.target.wants/omendeck-helper.service
+          mkdir -p gui-smoke/xdg
+          STDERR_LOG="$PWD/gui-smoke/stderr.log"
+          : > "$STDERR_LOG"
+          XDG_CONFIG_HOME="$PWD/gui-smoke/xdg" \
+          GDK_BACKEND=x11 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 NO_AT_BRIDGE=1 \
+          xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash -euo pipefail -c '
+            /usr/bin/omendeck-linux-gui 2>"'"$STDERR_LOG"'" &
+            APP_PID=$!
+            WIN_ID=""
+            for _ in $(seq 1 30); do
+              kill -0 "$APP_PID" || { echo "error: GUI exited prematurely"; cat "'"$STDERR_LOG"'"; exit 1; }
+              WIN_ID="$(xdotool search --onlyvisible --name "OmenDeck Linux" 2>/dev/null | head -n1 || true)"
+              if [ -n "$WIN_ID" ]; then break; fi
+              sleep 0.5
+            done
+            if [ -z "$WIN_ID" ]; then
+              echo "error: GUI window did not map under Xvfb"
+              cat "'"$STDERR_LOG"'"
+              kill "$APP_PID" || true
+              exit 1
+            fi
+            xwininfo -id "$WIN_ID" | grep -E "Map State:|Width:|Height:"
+            sleep 1.2
+            scrot -o gui-smoke/01-overview.png
+            for n in 2 3 4 5 6 7 8; do
+              xdotool key --window "$WIN_ID" "ctrl+$n"
+              sleep 0.35
+              kill -0 "$APP_PID" || { echo "error: GUI crashed switching to view $n"; exit 1; }
+              case "$n" in
+                3) scrot -o gui-smoke/03-cooling.png ;;
+                7) scrot -o gui-smoke/07-diagnostics.png ;;
+                8) scrot -o gui-smoke/08-settings.png ;;
+              esac
+            done
+            xdotool windowclose "$WIN_ID"
+            for _ in $(seq 1 20); do
+              if ! kill -0 "$APP_PID" 2>/dev/null; then break; fi
+              sleep 0.25
+            done
+            if kill -0 "$APP_PID" 2>/dev/null; then
+              echo "error: GUI did not exit cleanly after windowclose"
+              kill -9 "$APP_PID" || true
+              exit 1
+            fi
+            RC=0
+            wait "$APP_PID" || RC=$?
+            echo "GUI exit code: $RC"
+            test "$RC" -eq 0
+          '
+          echo "=== GUI stderr log ==="
+          cat "$STDERR_LOG"
+          if grep -E -q "CRITICAL|panicked at|Segmentation fault|SIGSEGV" "$STDERR_LOG"; then
+            echo "error: fatal GTK/GLib/Rust diagnostic detected in GUI stderr" >&2
+            exit 1
+          fi
+      - name: Purge .deb and verify clean removal
+        run: |
           sudo apt-get purge -y omendeck-linux
           test ! -e /usr/bin/omendeck-linux
           test ! -e /usr/bin/omendeck-linux-gui
           test ! -e /usr/libexec/omendeck-privileged-helper
           test ! -e /usr/share/polkit-1/actions/org.raidodex.omendeck.policy
-      - name: Upload build artifacts
+          test ! -e /usr/share/applications/io.github.raidodex.OmenDeckLinux.desktop
+          test ! -e /usr/share/metainfo/io.github.raidodex.OmenDeckLinux.metainfo.xml
+          test ! -e /usr/share/man/man1/omendeck-linux.1.gz
+          test ! -e /usr/share/man/man1/omendeck-linux-gui.1.gz
+          test ! -e /usr/share/doc/omendeck-linux/copyright
+      - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
           name: omendeck-linux-0.1.0-ubuntu24.04-amd64
           path: |
             dist/omendeck-linux_0.1.0_amd64.deb
             dist/SHA256SUMS.txt
+      - name: Upload Xvfb GUI smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: omendeck-gui-smoke-screenshots
+          path: gui-smoke/*.png

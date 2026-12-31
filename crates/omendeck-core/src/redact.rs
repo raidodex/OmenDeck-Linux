@@ -115,5 +115,11 @@ mod tests {
             redact_value(Some("SN123456"), true).as_deref(),
             Some(REDACTED)
         );
+        assert_eq!(
+            redact_text(
+                "(\"aa:bb:cc:dd:ee:ff\") (11111111-2222-3333-4444-555555555555) /home/eve/a /home/max/b RTX 4060 620.85.02 2026-12-31"
+            ),
+            "(\"[REDACTED]\") ([REDACTED]) /home/[REDACTED]/a /home/[REDACTED]/b RTX 4060 620.85.02 2026-12-31"
+        );
     }
 }

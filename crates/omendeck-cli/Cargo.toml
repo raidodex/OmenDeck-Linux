@@ -14,7 +14,6 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
-omendeck-core = { path = "../omendeck-core" }
 omendeck-diagnostics = { path = "../omendeck-diagnostics" }
 omendeck-hardware = { path = "../omendeck-hardware" }
 serde_json.workspace = true

@@ -121,3 +121,32 @@ impl CommandRunner for NoopCommandRunner {
         )))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nonexistent_binary_returns_io_error() {
+        let runner = SystemCommandRunner::with_timeout(Duration::from_millis(500));
+        assert!(matches!(
+            runner.run("omendeck_definitely_missing_binary_xyz", &[]),
+            Err(OmenDeckError::Io(_))
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_runner_enforces_timeout_and_output_cap() -> Result<(), Box<dyn std::error::Error>> {
+        let fast_timeout = SystemCommandRunner::with_timeout(Duration::from_millis(150));
+        let start = Instant::now();
+        let res = fast_timeout.run("sleep", &["5"]);
+        assert!(matches!(res, Err(OmenDeckError::Unavailable(_))));
+        assert!(start.elapsed() < Duration::from_secs(2));
+
+        let cap_runner = SystemCommandRunner::with_timeout(Duration::from_secs(2));
+        let out = cap_runner.run("head", &["-c", "200000", "/dev/zero"])?;
+        assert!(out.stdout.len() as u64 <= MAX_OUTPUT_BYTES);
+        Ok(())
+    }
+}
