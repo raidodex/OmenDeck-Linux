@@ -1,12 +1,12 @@
-# Beta Testing & Validation Guide (`v0.1.2-beta.1`)
+# Beta Testing & Validation Guide (`v0.1.3-beta.1`)
 
 Thank you for helping validate **OmenDeck Linux**! This guide is written for Ubuntu 24.04 LTS users — no compiler or Rust toolchain is required to test the `.deb` package.
 
 > [!NOTE]
-> **`v0.1.2-beta.1` is a read-only-first pre-release** consolidating findings from two physical HP OMEN `8C78` (BIOS `F.20`) diagnostic reports, including default CLI redaction and detection of implausible idle GPU `power.draw` spikes. Fan control, custom fan curves, platform-profile writes, and raw EC access remain intentionally **disabled**. The app never modifies firmware, BIOS, EC registers, kernel modules, or `/sys` permissions.
+> **`v0.1.3-beta.1` is a read-only-first pre-release** incorporating battery `cycle_count = 0` honesty per the Linux `sysfs-class-power` ABI, Snapshot 3 (`v0.1.2-beta.1`) physical HP OMEN `8C78` (`BIOS F.20`) validation evidence, GPU power-anomaly detection, default CLI redaction, and updated `SECURITY.md` reporting contact. Fan control, custom fan curves, platform-profile writes, and raw EC access remain intentionally **disabled**. The app never modifies firmware, BIOS, EC registers, kernel modules, or `/sys` permissions.
 
 > [!IMPORTANT]
-> **Download:** Get `omendeck-linux_0.1.2_amd64.deb` and `SHA256SUMS.txt` directly from the [v0.1.2-beta.1 GitHub Pre-release](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.2-beta.1). Earlier betas (`v0.1.0-beta.1`, `v0.1.1-beta.1`) remain available unchanged.
+> **Download:** Get `omendeck-linux_0.1.3_amd64.deb` and `SHA256SUMS.txt` directly from the [v0.1.3-beta.1 GitHub Pre-release](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.3-beta.1). Earlier betas (`v0.1.0-beta.1`, `v0.1.1-beta.1`, `v0.1.2-beta.1`) remain available unchanged.
 
 ## 1. System Requirements
 
@@ -19,25 +19,25 @@ Thank you for helping validate **OmenDeck Linux**! This guide is written for Ubu
 
 ```bash
 mkdir -p ~/omendeck-beta && cd ~/omendeck-beta
-curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.2-beta.1/omendeck-linux_0.1.2_amd64.deb
-curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.2-beta.1/SHA256SUMS.txt
+curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.3-beta.1/omendeck-linux_0.1.3_amd64.deb
+curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.3-beta.1/SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt
 ```
 
 Confirm the output is exactly:
 
 ```text
-omendeck-linux_0.1.2_amd64.deb: OK
+omendeck-linux_0.1.3_amd64.deb: OK
 ```
 
 *(Checksum verification confirms file integrity against the CI build output; it does not replace reviewing the source code.)*
 
-## 3. Install & Launch (Upgrade Safely From `0.1.0` / `0.1.1`)
+## 3. Install & Launch (Upgrade Safely From `0.1.0` / `0.1.1` / `0.1.2`)
 
-Install (or upgrade in place):
+Debian package version `0.1.3` compares strictly greater than `0.1.2` (`dpkg --compare-versions 0.1.3 gt 0.1.2`), so `apt` upgrades an existing installation in place:
 
 ```bash
-sudo apt install ./omendeck-linux_0.1.2_amd64.deb
+sudo apt install ./omendeck-linux_0.1.3_amd64.deb
 ```
 
 Confirm the version and that the optional helper service remains disabled:
@@ -57,42 +57,31 @@ Launch the desktop app as your **normal user** (do **not** use `sudo`):
 
 *(Inside a VM or without GPU acceleration, launch with `GSK_RENDERER=cairo omendeck-linux-gui`.)*
 
-## 4. Targeted `v0.1.2-beta.1` Validation Checklist (Especially HP OMEN `8C78`)
+## 4. Targeted `v0.1.3-beta.1` Validation Checklist (Especially HP OMEN `8C78`)
 
-Press **`Ctrl+1`** through **`Ctrl+8`** (or click the sidebar) to check each view:
+Press **`Ctrl+1`** through **`Ctrl+8`** (or click the sidebar) to check each view. No experimental hardware operations are required.
 
-1. **Overview (`Ctrl+1`):**
-   - Board line should show **`8C78 — Read-Only Fan RPM Observed; Control Disabled`** when positive `hp` fan RPM is read, or **`8C78 — Unresolved Fan Readback`** when raw `0` is read.
-   - CPU Usage starts at **`Pending second sample`** and updates to a live percentage after the second poll (never a fake `0%`).
-2. **Performance (`Ctrl+2`):**
-   - Confirm active profile and choices (`low-power`, `balanced`, `performance`) display read-only, and **Apply Profile** stays disabled.
+1. **Battery (`Ctrl+4` — primary `v0.1.3-beta.1` check):**
+   - Confirm the Battery page **no longer** presents `0` as an actual cycle count: raw sysfs `0` must display as **`Cycles: Unavailable (raw sysfs: 0 — unconfirmed)`** with an accompanying **`BAT1 / Cycle Count Note`** row explaining the Linux `sysfs-class-power` ABI (and noting the single-unit `8C78` external HP diagnostic `590` comparison as not independently verified via Linux).
+   - Confirm **`Est. Health`** remains approximately **`82%`** (`~82.7%`).
+   - Confirm positive counts on other laptops display `<N> (sysfs)` and missing attributes display `Unavailable (missing sysfs attribute)`.
+2. **GPU (`Ctrl+5`):**
+   - Confirm GPU power displays normally (e.g., `~1.9 W` at `P8` idle), or **`Unavailable`** with an explanatory `Note` row if an implausible driver spike recurs (never silently clamped).
 3. **Cooling (`Ctrl+3`):**
-   - Note what `fan1_input` / `fan2_input` report at **idle**, then under **medium/high CPU or GPU load** (verify whether RPM rises/falls rather than staying fixed at `2500`).
-   - Confirm raw `pwm1_enable` stays marked **Observed, unresolved — untouched**.
-   - Confirm **Custom Fan Curves** stays disabled.
-   - If raw `0` appears on any boot, confirm it displays as **`Unverified (raw 0 — not confirmed stopped)`** and is **not** plotted as `0 RPM`.
-4. **Battery (`Ctrl+4`):**
-   - Confirm health displays as **`Est. Health: ~82.7%`** (explicitly labeled as an estimate) and cycles display as **`Cycles: Unavailable (raw sysfs: 0 — unconfirmed)`** when sysfs returns `0` (per Linux ABI, `0` means info is not available), `Cycles: <N> (sysfs)` for positive counts, or `Unavailable (missing sysfs attribute)` when absent.
-5. **GPU (`Ctrl+5`):**
-   - Confirm RTX 4060 identity, driver version, P-state, load, VRAM, temp, and watts display accurately (or `Unavailable` if `[N/A]`).
-6. **Hardware (`Ctrl+6`):**
-   - Check `coretemp` **`Package id 0`** vs individual core temperatures.
-   - Confirm unlabeled low `acpitz` (`10.0 C`) appears as **`10.0 C (uncertain — unlabeled acpitz)`**.
-   - Check whether `/dev/ohman-wmi` is reported as **Present (stat only — never opened)** or **Not detected**.
-7. **Diagnostics (`Ctrl+7`):**
-   - Confirm `system_identity`, `cpu_telemetry`, `memory_telemetry`, and `hp_wmi_module` show **`Read-Only`** (no stale `"physical verification pending"` text).
-   - Confirm `fan_control_write`, `platform_profile_write`, and `raw_ec_access` remain **`Disabled by Safety`**.
-   - Confirm `pwm_mode_read` remains **`Observed (Unresolved)`**.
-   - Click **Copy Redacted JSON Report**.
-8. **Settings (`Ctrl+8`):**
-   - Adjust Poll Interval, save, reopen the app, and confirm persistence (`~/.config/omendeck-linux/settings.json`).
-9. **Safety Refusal Check (CLI, no `sudo`):**
+   - Confirm both fan RPM readings remain visible read-only (e.g., `2500 RPM` / `2500 RPM`), or **`Unverified (raw 0 — not confirmed stopped)`** if raw `0` appears.
+   - Confirm raw `pwm1_enable` stays marked **Observed, unresolved — untouched** and **Custom Fan Curves** stays disabled.
+4. **Overview (`Ctrl+1`), Performance (`Ctrl+2`), Hardware (`Ctrl+6`), Diagnostics (`Ctrl+7`), Settings (`Ctrl+8`):**
+   - Confirm board line shows **`8C78 — Read-Only Fan RPM Observed; Control Disabled`** (when positive RPM is read) and live CPU usage updates after the second poll.
+   - Confirm **Apply Profile** stays disabled and `fan_control_write`, `platform_profile_write`, and `raw_ec_access` remain **`Disabled by Safety`**.
+   - Confirm `coretemp` **`Package id 0`**, uncertain unlabeled `acpitz` (`10.0 C`), and stat-only `/dev/ohman-wmi` display cleanly.
+   - Confirm overall stability while switching tabs and exporting a redacted JSON report (**Copy Redacted JSON Report**).
+5. **Safety Refusal Check (CLI, no `sudo`):**
    ```bash
    omendeck-linux profile set balanced
    ```
    Confirm it exits nonzero explaining live writes are disabled.
-10. **Clean Exit (`Ctrl+Q`):**
-    Confirm the window closes promptly without hanging.
+6. **Clean Exit (`Ctrl+Q`):**
+   Confirm the window closes promptly without hanging.
 
 ## 5. High-Value Follow-Up Evidence Requested
 

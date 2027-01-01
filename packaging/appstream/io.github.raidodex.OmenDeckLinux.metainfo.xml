@@ -35,6 +35,11 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.3" date="2027-01-01">
+      <description>
+        <p>Beta update fixing battery cycle_count=0 presentation (preserving raw sysfs 0 as unconfirmed per Linux sysfs-class-power ABI without substituting external readings), recording the third physical HP OMEN 8C78 snapshot and redacted HP battery diagnostic comparison, and updating SECURITY.md reporting contact. All hardware write controls remain disabled.</p>
+      </description>
+    </release>
     <release version="0.1.2" date="2027-01-01">
       <description>
         <p>Consolidated beta update adding default CLI diagnostic redaction, anomalous idle NVIDIA GPU power detection (no silent clamping), generalized non-8C78 capability messages, hardware compatibility/validation infrastructure, and the second physical 8C78 evidence snapshot. All hardware write controls remain disabled.</p>

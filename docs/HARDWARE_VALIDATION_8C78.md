@@ -179,10 +179,10 @@ The original `8C78` contributor (`@Theclasspro1`) supplied a side-by-side screen
 
 ## Step-by-Step Read-Only Checklist (For Additional Testers)
 
-1. **Install `.deb` (`0.1.2` beta):**
+1. **Install `.deb` (`0.1.3` beta):**
    ```bash
    sha256sum -c SHA256SUMS.txt
-   sudo apt-get install -y ./omendeck-linux_0.1.2_amd64.deb
+   sudo apt-get install -y ./omendeck-linux_0.1.3_amd64.deb
    ```
    Confirm `systemctl is-enabled omendeck-helper.service || true` prints `disabled` or `not-found`.
 2. **Hardware Identification (CLI, no `sudo`):**

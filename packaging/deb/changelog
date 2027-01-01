@@ -1,3 +1,24 @@
+omendeck-linux (0.1.3) noble; urgency=medium
+
+  * Preserve raw sysfs `cycle_count` while displaying `0` honestly as
+    `Unavailable (raw sysfs: 0 — unconfirmed)` per the Linux kernel
+    `sysfs-class-power` ABI (where `0` means cycle-count info is not
+    available), rather than implying zero physical cycles.
+  * Add `CycleCountStatus` (`reported_positive`, `sysfs_zero_unconfirmed`,
+    `missing`, `unavailable`), `cycle_count_status`, `cycle_count_note`,
+    and shared `cycles_display()` across JSON, CLI, and GTK Battery view
+    (backwards-compatible with older snapshots lacking `cycle_count_status`).
+  * Record Snapshot 3 (v0.1.2-beta.1, 2027-01-01T10:56:37Z) and redacted
+    external HP battery diagnostic comparison (`590` vs sysfs `0`; `590`
+    is never substituted and not independently verified via Linux).
+  * Update SECURITY.md vulnerability reporting destination to the existing
+    maintainer contact (private vulnerability reporting is disabled).
+  * Preserve GPU power-anomaly detection, default CLI redaction, and all
+    read-only-first safety restrictions (`fan_control_write`, custom curves,
+    `platform_profile_write`, and raw EC access remain disabled).
+
+ -- Raido Dex <raido.dex@gmail.com>  Fri, 01 Jan 2027 12:00:00 +0000
+
 omendeck-linux (0.1.2) noble; urgency=medium
 
   * Default CLI `omendeck-linux doctor` to redacted output (retaining

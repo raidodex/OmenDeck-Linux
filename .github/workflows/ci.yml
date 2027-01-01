@@ -92,7 +92,11 @@ jobs:
           V_SH="$(sed -n 's/^VERSION="\([^"]*\)"/\1/p' scripts/package.sh | head -n1)"
           test "$V_CARGO" = "$V_DEB"
           test "$V_CARGO" = "$V_SH"
+          dpkg --compare-versions "$V_DEB" gt "0.1.2"
           grep -q "version=\"$V_CARGO\"" packaging/appstream/io.github.raidodex.OmenDeckLinux.metainfo.xml
+          head -n1 packaging/deb/changelog | grep -q "($V_DEB)"
+          head -n1 packaging/man/omendeck-linux.1 | grep -q "OmenDeck Linux $V_DEB"
+          head -n1 packaging/man/omendeck-linux-gui.1 | grep -q "OmenDeck Linux $V_DEB"
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --locked
@@ -105,13 +109,13 @@ jobs:
       - name: Build, inspect, and lint .deb package
         run: |
           ./scripts/package.sh
-          dpkg-deb --info dist/omendeck-linux_0.1.2_amd64.deb
-          dpkg-deb --contents dist/omendeck-linux_0.1.2_amd64.deb
+          dpkg-deb --info dist/omendeck-linux_0.1.3_amd64.deb
+          dpkg-deb --contents dist/omendeck-linux_0.1.3_amd64.deb
           cat dist/SHA256SUMS.txt
-          lintian --no-tag-display-limit dist/omendeck-linux_0.1.2_amd64.deb
+          lintian --no-tag-display-limit dist/omendeck-linux_0.1.3_amd64.deb
       - name: Install .deb and run Xvfb GTK4 GUI smoke test (all 8 views + close)
         run: |
-          sudo apt-get install -y ./dist/omendeck-linux_0.1.2_amd64.deb
+          sudo apt-get install -y ./dist/omendeck-linux_0.1.3_amd64.deb
           omendeck-linux --help >/dev/null
           test -x /usr/bin/omendeck-linux-gui
           test -x /usr/libexec/omendeck-privileged-helper
@@ -193,9 +197,9 @@ jobs:
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
-          name: omendeck-linux-0.1.2-ubuntu24.04-amd64
+          name: omendeck-linux-0.1.3-ubuntu24.04-amd64
           path: |
-            dist/omendeck-linux_0.1.2_amd64.deb
+            dist/omendeck-linux_0.1.3_amd64.deb
             dist/SHA256SUMS.txt
       - name: Upload Xvfb GUI smoke screenshots
         if: always()

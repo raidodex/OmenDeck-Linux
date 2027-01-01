@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-VERSION="0.1.2"
+VERSION="0.1.3"
 ARCH="amd64"
 PKG_NAME="omendeck-linux_${VERSION}_${ARCH}"
 STAGE_DIR="$ROOT_DIR/dist/$PKG_NAME"
