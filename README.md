@@ -105,6 +105,7 @@ omendeck-linux profile get
 - [Release Process](docs/RELEASE_PROCESS.md)
 - [Security Policy](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
+- [Contributors](CONTRIBUTORS.md)
 
 ## License
 
