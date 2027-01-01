@@ -65,7 +65,7 @@ Check that the product family, board identifier (if readable), BIOS version (if 
 
 - Confirm charge percentage, status (`Charging`, `Discharging`, `Full`), and power draw make sense.
 - Verify health is clearly labeled **`Est. Health`** (derived from firmware `energy_full / energy_full_design`).
-- Note `Cycles (sysfs)`: `N/A` means the file is missing; `0` means the kernel/firmware explicitly returned `0`.
+- Note `Cycles`: `Unavailable (missing sysfs attribute)` means the file is missing; `Unavailable (raw sysfs: 0 — unconfirmed)` means the kernel/firmware returned `0` (Linux `sysfs-class-power` ABI: info not available); positive integers show `<N> (sysfs)`.
 - Desktops without a battery should show a clean `No Battery power_supply device present` message.
 
 ### 7. Cooling and Fan RPM Readings (`Ctrl+3` Cooling)

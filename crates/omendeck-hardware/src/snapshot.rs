@@ -11,8 +11,8 @@ use crate::runner::{CommandRunner, SystemCommandRunner};
 use crate::sysfs::{FsRoot, SafeSysfs};
 use omendeck_core::{
     BatteryInfo, BoardClassification, CapabilityEntry, CapabilityId, CapabilityRegistry,
-    CapabilityStatus, CpuInfo, FanReading, GpuInfo, HwmonSensor, MemoryInfo, PlatformProfileInfo,
-    SystemIdentity,
+    CapabilityStatus, CpuInfo, CycleCountStatus, FanReading, GpuInfo, HwmonSensor, MemoryInfo,
+    PlatformProfileInfo, SystemIdentity,
 };
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -81,7 +81,7 @@ impl SnapshotCollector {
         let platform_scan = discover_platform_profiles_detailed(&self.sysfs);
         let platform_profiles = platform_scan.profiles;
         let battery_scan = discover_batteries_detailed(&self.sysfs);
-        let batteries = battery_scan.batteries;
+        let mut batteries = battery_scan.batteries;
         let gpu = query_nvidia_gpu(runner);
         let hp = probe_hp_wmi(&self.sysfs);
 
@@ -98,6 +98,28 @@ impl SnapshotCollector {
             board_classification,
             BoardClassification::Omen8c78UnresolvedFan | BoardClassification::Omen8c78RpmObserved
         );
+
+        let mut has_zero_unconfirmed_cycles = false;
+        for bat in &mut batteries {
+            if bat.effective_cycle_count_status() == CycleCountStatus::SysfsZeroUnconfirmed {
+                has_zero_unconfirmed_cycles = true;
+                if is_8c78 {
+                    bat.cycle_count_note = Some(
+                        "sysfs reported 0 (Linux ABI: cycle count info not available; does not confirm zero cycles). Prior external HP diagnostics on one 8C78 (BIOS F.20) unit reported 590 cycles (not independently verified via Linux)."
+                            .to_string(),
+                    );
+                    notes.push(format!(
+                        "Battery {} cycle_count=0 in sysfs (Linux ABI: info not available, unconfirmed); external HP diagnostics on one 8C78 (BIOS F.20) unit reported 590 cycles (not independently verified via Linux).",
+                        bat.name
+                    ));
+                } else {
+                    notes.push(format!(
+                        "Battery {} cycle_count=0 in sysfs (Linux ABI: cycle count info not available; does not confirm zero physical cycles).",
+                        bat.name
+                    ));
+                }
+            }
+        }
 
         // Identity
         let id_present = identity.board_name.is_some() || identity.os_pretty_name.is_some();
@@ -194,7 +216,11 @@ impl SnapshotCollector {
         let (bat_status, bat_reason) = if !batteries.is_empty() {
             (
                 CapabilityStatus::ReadOnly,
-                "Dynamic battery enumeration active; health percentage is an estimate from firmware-reported full/design energy.",
+                if has_zero_unconfirmed_cycles {
+                    "Dynamic battery enumeration active; health percentage is an estimate from firmware-reported full/design energy. sysfs cycle_count=0 indicates unavailable info per Linux ABI (unconfirmed)."
+                } else {
+                    "Dynamic battery enumeration active; health percentage is an estimate from firmware-reported full/design energy."
+                },
             )
         } else if !battery_scan.permission_denied.is_empty() {
             (

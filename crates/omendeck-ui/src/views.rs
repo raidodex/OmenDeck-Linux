@@ -491,7 +491,7 @@ impl UiViews {
                 self.battery_group.add_row(
                     &b.name,
                     &format!(
-                        "{}% | {} | Power: {} | Est. Health: {} | Cycles (sysfs): {}",
+                        "{}% | {} | Power: {} | Est. Health: {} | Cycles: {}",
                         b.capacity_percent
                             .map(|v| v.to_string())
                             .unwrap_or_else(|| "N/A".to_string()),
@@ -502,11 +502,13 @@ impl UiViews {
                         b.health_percent
                             .map(|v| format!("{v:.1}%"))
                             .unwrap_or_else(|| "N/A".to_string()),
-                        b.cycle_count
-                            .map(|v| v.to_string())
-                            .unwrap_or_else(|| "N/A".to_string())
+                        b.cycles_display(),
                     ),
                 );
+                if let Some(note) = &b.cycle_count_note {
+                    self.battery_group
+                        .add_row(&format!("{} / Cycle Count Note", b.name), note);
+                }
             }
         }
 

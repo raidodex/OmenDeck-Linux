@@ -23,7 +23,7 @@ Some ACPI thermal zones report unlabeled low values (for example `hwmon1/temp2_i
 
 ## Battery `cycle_count` Shows `0` & Health Is an Estimate
 
-`cycle_count` is read directly from `/sys/class/power_supply/BAT*/cycle_count` as an optional integer — a missing file reports `unavailable` (`null`), never `0`. When `0` appears, the kernel/firmware itself returned `"0"` (some firmware reports `0` when cycle tracking is unsupported or reset). Health percentage (`energy_full / energy_full_design`) is always labeled as an **estimate**.
+`cycle_count` is read directly from `/sys/class/power_supply/BAT*/cycle_count` as an optional integer — a missing file reports `Unavailable (missing sysfs attribute)` (`null`), never `0`. Per the Linux kernel `sysfs-class-power` ABI, `0` means `cycle_count` info is not available (not confirmed zero physical cycles). OmenDeck Linux preserves raw `0` in JSON and displays `Unavailable (raw sysfs: 0 — unconfirmed)` along with a note (on one HP `8C78` BIOS `F.20` unit, external HP diagnostics reported `590` cycles while sysfs returned `0`; `590` has not been independently verified via Linux). Health percentage (`energy_full / energy_full_design`) is always labeled as an **estimate**.
 
 ## `cpu.package_temp_c` in `v0.1.0-beta.1` Showed a Core Temp (`42 C`)
 

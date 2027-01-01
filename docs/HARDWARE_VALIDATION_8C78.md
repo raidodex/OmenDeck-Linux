@@ -1,6 +1,6 @@
 # Physical Hardware Validation Record — HP OMEN 16-wf1xxx (`8C78`)
 
-This document tracks **evidence-backed physical validation** alongside the safe read-only test checklist for **OmenDeck Linux**. No raw diagnostic JSON or tester-identifying material is stored in this repository.
+This document tracks **evidence-backed physical validation** alongside the safe read-only test checklist for **OmenDeck Linux**. No unredacted diagnostic JSON or tester-identifying material is stored in this repository.
 
 ## First Physical Snapshot (`v0.1.0-beta.1`, `2027-01-01T03:55:56Z`, Single Machine)
 
@@ -60,7 +60,72 @@ Both PNGs were visually inspected for personal information (none present) and ha
 - **Command & parsing audit (`crates/omendeck-hardware/src/gpu.rs`):** `nvidia-smi` is invoked with `--query-gpu=name,driver_version,pstate,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits` (watts directly; zero scaling or unit conversion). Columns 3–6 align cleanly (`0%`, `11 MiB`, `8188 MiB`, `40.45 C`), and Snapshot 1 from the exact same laptop and driver (`620.85.02`, `P8`) parsed cleanly as `1.79 W`.
 - **Root-cause finding:** This is **not** a CSV parser or unit-conversion bug — it is a driver/firmware-reported `nvidia-smi` `power.draw` anomaly (observed in `P0` while utilization was `0%`, VRAM was `11 MiB`, and temperature was `40.45 C`; cannot be independently interpreted from a single snapshot). Previously, `gpu.rs` only applied a `0.0..=1000.0 W` bound, so `590.01 W` passed silently with `note: null`.
 - **Fix applied for `v0.1.2-beta.1`:** `gpu.rs` now treats `power.draw` as **`None` (unavailable/uncertain)** with an explicit `gpu.note` preserving the raw driver-reported wattage when either (a) outside `0–1000 W` / malformed, or (b) **`> 300 W` while utilization `<= 5%` and temperature `<= 55 C`**. Values are **never silently clamped or corrected**, legitimate high-load desktop wattages (e.g., `500 W` at `98%` / `78 C`) stay intact, and `omendeck-diagnostics` plain output now displays `power Unavailable` + `GPU note:` consistently with the GUI.
-- **Presence caveat across both snapshots:** Both Snapshot 1 (`v0.1.0`) and Snapshot 2 (`v0.1.1`) were captured on the same single `8C78` machine while **`/dev/ohman-wmi` was present**; independent `hp_wmi`-only fan verification is not claimed.
+- **Presence caveat across snapshots:** Snapshot 1 (`v0.1.0`), Snapshot 2 (`v0.1.1`), and Snapshot 3 (`v0.1.2`) were captured on the same single `8C78` machine while **`/dev/ohman-wmi` was present**; independent `hp_wmi`-only fan verification is not claimed.
+
+## Third Physical Snapshot (`v0.1.2-beta.1`, `2027-01-01T10:56:37Z`, Same Machine)
+
+Historical redacted JSON evidence: [8c78-v0.1.2-diagnostic-2027-01-01.json](validation-evidence/8c78-v0.1.2-diagnostic-2027-01-01.json) (`redacted: true`, `product_serial: null`, `product_uuid: null`, zero personal identifiers).
+
+| Field | Observed Value (Redacted) |
+| --- | --- |
+| Software version / timestamp | `v0.1.2` (`2027-01-01T10:56:37.490Z`, `timestamp_ms: 1798800997490`) |
+| Board classification | **`omen8c78_rpm_observed`** |
+| DMI product / board / BIOS | `OMEN by HP Gaming Laptop 16-wf1xxx` / `8C78` / `F.20` |
+| OS / Kernel / Arch | `Ubuntu 24.04.5 LTS` / `7.0.0-56-generic` / `x86_64` |
+| CPU | `Intel(R) Core(TM) i7-14650HX` (24 logical CPUs, `usage_percent: null` in 1-shot CLI vs `1.2%` in live GUI, avg freq `1436.2 MHz`, load `1.0 / 1.04 / 1.06`) |
+| CPU package temp (`coretemp`) | **`49.0 C`** (`temp1_input` / `Package id 0`) |
+| Memory | `16,064,544 KiB` total, `11,387,788 KiB` available (`29.1%` used at CLI capture; `28.8%` in GUI screenshot) |
+| GPU (`nvidia-smi`) | `NVIDIA GeForce RTX 4060 Laptop GPU`, driver `620.85.02`, **`P8`**, `0.0%`, `11 / 8188 MiB`, **`42.54 C`**, **`1.87 W`** (`note: null`; GUI screenshot shows `0% / 43 C / 1.9 W`) |
+| Battery (`BAT1`) | `Full`, `100%`, `12.799 V`, `0.0 W`, `68.6 / 68.6 Wh` vs `83.0 Wh` design (**est. health `82.65%`**), **`cycle_count = 0`** (raw sysfs — see comparison below) |
+| Platform profile | Class interface `/sys/class/platform-profile/platform-profile-0` (`hp-wmi`), `performance` (`low-power`, `balanced`, `performance`) |
+| `hwmon` (`hp`) | `fan1_input = 2500`, `fan2_input = 2500` (read-only), `pwm1_enable = 2` (raw, unresolved) |
+| `hwmon` (`acpitz`) | `temp1_input = 27.8 C` (unlabeled); `temp2_input = 10.0 C` (`quality_note` present) |
+| Modules / nodes | `hp_wmi` loaded; **`/dev/ohman-wmi` present** (stat-only; never opened or called) |
+
+### Actual `v0.1.2-beta.1` GUI Screenshots (Metadata-Stripped)
+
+All five PNGs were visually checked for personal information (none present) and stripped of PNG `tEXt` metadata (`Software`, `Creation Time`) without modifying pixels.
+
+![OmenDeck Linux v0.1.2 Overview view on HP OMEN 8C78](validation-evidence/8c78-v0.1.2-overview-2027-01-01.png)
+
+![OmenDeck Linux v0.1.2 Cooling view on HP OMEN 8C78](validation-evidence/8c78-v0.1.2-cooling-2027-01-01.png)
+
+![OmenDeck Linux v0.1.2 Battery view on HP OMEN 8C78 showing Cycles (sysfs): 0 prior to fix](validation-evidence/8c78-v0.1.2-battery-2027-01-01.png)
+
+![OmenDeck Linux v0.1.2 GPU view on HP OMEN 8C78 showing P8 43 C 1.9 W](validation-evidence/8c78-v0.1.2-gpu-2027-01-01.png)
+
+![OmenDeck Linux v0.1.2 Hardware view on HP OMEN 8C78](validation-evidence/8c78-v0.1.2-hardware-2027-01-01.png)
+
+### Battery Comparison & Cycle-Count Discrepancy (`BAT1` vs External HP Diagnostics)
+
+The contributor also photographed the external HP battery diagnostic screen (`Current version: 10.7.3.0`, displayed timestamp `2027-01-01 10:58:57`). Before committing [8c78-v0.1.2-hp-battery-diag-redacted-2027-01-01.png](validation-evidence/8c78-v0.1.2-hp-battery-diag-redacted-2027-01-01.png), both the **Serial Number** and **CT Number** values were irreversibly overwritten with opaque black pixels and all JPEG/JFIF/ICC metadata was stripped (saved losslessly as PNG). The unredacted original is kept private and is never committed.
+
+![Redacted external HP battery diagnostic screen for HP OMEN 8C78 showing Cycle Count 590](validation-evidence/8c78-v0.1.2-hp-battery-diag-redacted-2027-01-01.png)
+
+| Metric | OmenDeck Linux `v0.1.2` (`/sys/class/power_supply/BAT1`) | External HP Battery Diagnostic (`v10.7.3.0`) | Agreement |
+| --- | --- | --- | --- |
+| Charge / status | `100%`, `Full` | `68.59 WHr (100%)`, `AC Power: Yes` | Agrees |
+| Current / power | `0.0 W` | `0 mA` | Agrees |
+| Terminal voltage | `12.799 V` | `12799 mV` | Exact match |
+| Design capacity | `83.0 Wh` | `83 WHr` | Agrees |
+| Full charge capacity | `68.6 Wh` | `68.59 WHr` | Agrees |
+| Estimated health | `82.65%` (`82.7%` in GUI) | `82%` (integer display) | Agrees |
+| Battery temperature | *(not exposed in current view)* | `29°C` | External only |
+| Adaptive Battery Optimizer | *(not exposed)* | `Enabled/Activated` | External only |
+| **Cycle count** | **`0`** (raw `cycle_count` sysfs value) | **`590`** | **Disagrees** |
+
+#### Cycle-Count Investigation Findings
+
+- **Exact `battery.rs` behaviour:** `battery.rs` reads `/sys/class/power_supply/BAT1/cycle_count` directly via `SafeSysfs::read_trimmed`. It did **not** fabricate `0` from a missing file (missing files return `None`) or parse failure; sysfs itself returned `"0"`.
+- **Upstream Linux kernel ABI (`Documentation/ABI/testing/sysfs-class-power`):** Defines `/sys/class/power_supply/<supply_name>/cycle_count` valid values as:
+  - `Integer > 0`: representing full cycles
+  - **`Integer = 0`: `cycle_count info is not available`**
+- **Upstream driver path:**
+  - `drivers/acpi/battery.c` populates `battery->cycle_count` from ACPI `_BIX` (`extended_info_offsets`) and returns `val->intval = battery->cycle_count` directly for `POWER_SUPPLY_PROP_CYCLE_COUNT` (unlike voltage/current properties, it does not map `ACPI_BATTERY_VALUE_UNKNOWN` to `-ENODEV`).
+  - `drivers/platform/x86/hp/hp-wmi.c` exposes `POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR` only; it does **not** expose any documented `cycle_count` sysfs interface.
+- **Root-cause boundary (no guessing):** Because `_BIX` / `acpidump` output was not collected on this unit, it is **not established** whether the BIOS `_BIX` method itself returns `0` or whether HP diagnostics queries a separate firmware/EC metric unavailable through standard ACPI `_BIX`. OmenDeck Linux does **not** read undocumented EC/WMI interfaces, does **not** add OHMAN integration, and **never** replaces raw `0` with `590`.
+- **Independent verification caveat:** The HP-reported `590` cycle count has **not** been independently verified through Linux.
+- **Post-`v0.1.2-beta.1` fix on `main`:** The `v0.1.2-beta.1` Battery screenshot showed `Cycles (sysfs): 0`, risking implying zero physical cycles. `BatteryInfo` now preserves the raw integer (`cycle_count: 0`) alongside `cycle_count_status` (`reported_positive`, `sysfs_zero_unconfirmed`, `missing`, `unavailable`) and displays **`Cycles: Unavailable (raw sysfs: 0 — unconfirmed)`** plus an explanatory note (noting the single-unit `8C78` HP diagnostic `590` comparison only on `8C78`). Positive values stay labeled `sysfs`, missing files stay `Unavailable (missing sysfs attribute)`, and zero values are **not** globally labeled invalid hardware across other models.
 
 ### Scope & Caveats
 

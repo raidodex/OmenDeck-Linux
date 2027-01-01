@@ -231,6 +231,23 @@ pub struct GpuInfo {
     pub note: Option<String>,
 }
 
+/// Explicit interpretation of `/sys/class/power_supply/<BAT>/cycle_count`.
+/// Preserves the raw sysfs integer separately in `BatteryInfo::cycle_count`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CycleCountStatus {
+    /// Positive integer (`> 0`) returned by sysfs (firmware-reported, not independently calibrated).
+    ReportedPositive,
+    /// Explicit `"0"` returned by sysfs.
+    /// Per Linux ABI (`Documentation/ABI/testing/sysfs-class-power`), `0` means
+    /// cycle count info is not available — it does not confirm zero physical cycles.
+    SysfsZeroUnconfirmed,
+    /// `cycle_count` attribute is not exposed by sysfs.
+    Missing,
+    /// Attribute could not be read or parsed (e.g., permission denied, I/O error, non-numeric).
+    Unavailable,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BatteryInfo {
     pub name: String,
@@ -243,6 +260,10 @@ pub struct BatteryInfo {
     pub energy_full_design_wh: Option<f64>,
     pub health_percent: Option<f64>,
     pub cycle_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cycle_count_status: Option<CycleCountStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cycle_count_note: Option<String>,
     pub source: String,
 }
 
@@ -260,6 +281,35 @@ impl BatteryInfo {
             return None;
         }
         Some(((f / d) * 100.0).clamp(0.0, 150.0))
+    }
+
+    /// Returns the explicit cycle-count status, falling back gracefully for older JSON snapshots
+    /// that did not serialize `cycle_count_status`.
+    pub fn effective_cycle_count_status(&self) -> CycleCountStatus {
+        match self.cycle_count_status {
+            Some(status) => status,
+            None => match self.cycle_count {
+                Some(0) => CycleCountStatus::SysfsZeroUnconfirmed,
+                Some(_) => CycleCountStatus::ReportedPositive,
+                None => CycleCountStatus::Missing,
+            },
+        }
+    }
+
+    /// Formats cycle count honestly for CLI and GUI displays without implying `0` means zero cycles.
+    pub fn cycles_display(&self) -> String {
+        match (self.effective_cycle_count_status(), self.cycle_count) {
+            (CycleCountStatus::ReportedPositive, Some(n)) => format!("{n} (sysfs)"),
+            (CycleCountStatus::SysfsZeroUnconfirmed, Some(raw)) => {
+                format!("Unavailable (raw sysfs: {raw} — unconfirmed)")
+            }
+            (CycleCountStatus::ReportedPositive, None)
+            | (CycleCountStatus::SysfsZeroUnconfirmed, None) => "Unavailable".to_string(),
+            (CycleCountStatus::Missing, _) => "Unavailable (missing sysfs attribute)".to_string(),
+            (CycleCountStatus::Unavailable, _) => {
+                "Unavailable (unreadable or malformed)".to_string()
+            }
+        }
     }
 }
 
@@ -326,5 +376,73 @@ mod tests {
             None
         );
         assert_eq!(BatteryInfo::compute_health_percent(None, Some(60.0)), None);
+    }
+
+    #[test]
+    fn battery_cycle_count_display_and_legacy_json_fallback(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let zero = BatteryInfo {
+            name: "BAT1".to_string(),
+            cycle_count: Some(0),
+            cycle_count_status: Some(CycleCountStatus::SysfsZeroUnconfirmed),
+            ..BatteryInfo::default()
+        };
+        assert_eq!(
+            zero.cycles_display(),
+            "Unavailable (raw sysfs: 0 — unconfirmed)"
+        );
+
+        let positive = BatteryInfo {
+            name: "BAT1".to_string(),
+            cycle_count: Some(590),
+            cycle_count_status: Some(CycleCountStatus::ReportedPositive),
+            ..BatteryInfo::default()
+        };
+        assert_eq!(positive.cycles_display(), "590 (sysfs)");
+
+        let missing = BatteryInfo {
+            name: "BAT1".to_string(),
+            cycle_count: None,
+            cycle_count_status: Some(CycleCountStatus::Missing),
+            ..BatteryInfo::default()
+        };
+        assert_eq!(
+            missing.cycles_display(),
+            "Unavailable (missing sysfs attribute)"
+        );
+
+        let unreadable = BatteryInfo {
+            name: "BAT1".to_string(),
+            cycle_count: None,
+            cycle_count_status: Some(CycleCountStatus::Unavailable),
+            ..BatteryInfo::default()
+        };
+        assert_eq!(
+            unreadable.cycles_display(),
+            "Unavailable (unreadable or malformed)"
+        );
+
+        // Older snapshots without cycle_count_status infer cleanly while keeping raw value.
+        let legacy_zero: BatteryInfo = serde_json::from_str(
+            r#"{"name":"BAT1","cycle_count":0,"source":"/sys/class/power_supply/BAT1"}"#,
+        )?;
+        assert_eq!(
+            legacy_zero.effective_cycle_count_status(),
+            CycleCountStatus::SysfsZeroUnconfirmed
+        );
+        assert_eq!(
+            legacy_zero.cycles_display(),
+            "Unavailable (raw sysfs: 0 — unconfirmed)"
+        );
+
+        let legacy_pos: BatteryInfo = serde_json::from_str(
+            r#"{"name":"BAT1","cycle_count":112,"source":"/sys/class/power_supply/BAT1"}"#,
+        )?;
+        assert_eq!(
+            legacy_pos.effective_cycle_count_status(),
+            CycleCountStatus::ReportedPositive
+        );
+        assert_eq!(legacy_pos.cycles_display(), "112 (sysfs)");
+        Ok(())
     }
 }

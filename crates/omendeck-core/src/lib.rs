@@ -15,8 +15,8 @@ pub use redact::{redact_path_usernames, redact_text, redact_value, REDACTED};
 pub use ring_buffer::RingBuffer;
 pub use settings::Settings;
 pub use telemetry::{
-    parse_millideg_c, BatteryInfo, CpuInfo, FanReading, GpuInfo, HwmonSensor, MemoryInfo,
-    PlatformProfileInfo, SampleQuality, TelemetrySample, MAX_PLAUSIBLE_FAN_RPM,
+    parse_millideg_c, BatteryInfo, CpuInfo, CycleCountStatus, FanReading, GpuInfo, HwmonSensor,
+    MemoryInfo, PlatformProfileInfo, SampleQuality, TelemetrySample, MAX_PLAUSIBLE_FAN_RPM,
     MAX_PLAUSIBLE_TEMP_C, MIN_PLAUSIBLE_TEMP_C,
 };
 

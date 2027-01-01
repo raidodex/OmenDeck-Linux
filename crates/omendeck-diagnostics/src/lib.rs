@@ -120,10 +120,7 @@ impl DiagnosticReport {
                 .health_percent
                 .map(|v| format!("{v:.1}% (est.)"))
                 .unwrap_or_else(|| "unavailable".to_string());
-            let cycles = b
-                .cycle_count
-                .map(|v| format!("{v} (sysfs)"))
-                .unwrap_or_else(|| "unavailable".to_string());
+            let cycles = b.cycles_display();
             out.push_str(&format!(
                 "Battery:  {} {} | est. health {} | cycles {}\n",
                 b.name,
@@ -133,6 +130,9 @@ impl DiagnosticReport {
                 health,
                 cycles,
             ));
+            if let Some(note) = &b.cycle_count_note {
+                out.push_str(&format!("Battery note ({}): {note}\n", b.name));
+            }
         }
 
         out.push_str("\nCapabilities:\n");

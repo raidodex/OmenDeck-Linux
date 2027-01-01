@@ -595,9 +595,29 @@ fn fixture_12_8c78_physical_positive_rpm_keeps_controls_disabled_and_fixes_data_
     assert_eq!(acpitz_normal.temp_c, Some(27.8));
     assert!(acpitz_normal.quality_note.is_none());
 
-    // Battery cycle_count=0 reflects explicit sysfs "0", and health ~82.65%.
+    // Battery cycle_count=0 preserves raw sysfs "0" as SysfsZeroUnconfirmed (never replaced with 590),
+    // and health ~82.65%.
     let bat = first.batteries.first().ok_or("missing BAT1")?;
     assert_eq!(bat.cycle_count, Some(0));
+    assert_eq!(
+        bat.effective_cycle_count_status(),
+        omendeck_core::CycleCountStatus::SysfsZeroUnconfirmed
+    );
+    assert_eq!(
+        bat.cycles_display(),
+        "Unavailable (raw sysfs: 0 — unconfirmed)"
+    );
+    let bat_note = bat
+        .cycle_count_note
+        .as_deref()
+        .ok_or("missing cycle note")?;
+    assert!(bat_note.contains("Linux ABI"));
+    assert!(bat_note.contains("590"));
+    assert!(bat_note.contains("not independently verified via Linux"));
+    assert!(first
+        .notes
+        .iter()
+        .any(|n| n.contains("cycle_count=0") && n.contains("590")));
     let health = bat.health_percent.ok_or("missing health_percent")?;
     assert!((health - 82.6506).abs() < 0.01);
 
@@ -608,10 +628,91 @@ fn fixture_12_8c78_physical_positive_rpm_keeps_controls_disabled_and_fixes_data_
     let usage = second.cpu.usage_percent.ok_or("missing second cpu usage")?;
     assert!((usage - 50.0).abs() < 0.1);
 
-    // Missing cycle_count must deserialize as None, never 0.
+    // Missing cycle_count must deserialize as None with Missing status, never 0.
     fs::remove_file(r.join("sys/class/power_supply/BAT1/cycle_count"))?;
     let third = collector.collect(&runner);
-    assert_eq!(third.batteries.first().and_then(|b| b.cycle_count), None);
+    let third_bat = third.batteries.first().ok_or("missing BAT1")?;
+    assert_eq!(third_bat.cycle_count, None);
+    assert_eq!(
+        third_bat.effective_cycle_count_status(),
+        omendeck_core::CycleCountStatus::Missing
+    );
+    assert_eq!(
+        third_bat.cycles_display(),
+        "Unavailable (missing sysfs attribute)"
+    );
+    Ok(())
+}
+
+#[test]
+fn battery_cycle_count_status_matrix_on_non_8c78_board() -> TestResult {
+    let tmp = TempDir::new()?;
+    let r = tmp.path();
+    write_file(r, "sys/class/dmi/id/sys_vendor", "HP\n")?;
+    write_file(r, "sys/class/dmi/id/board_name", "SYN9\n")?;
+    write_file(r, "sys/class/power_supply/BAT0/type", "Battery\n")?;
+    write_file(r, "sys/class/power_supply/BAT0/cycle_count", "0\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/type", "Battery\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/cycle_count", "112\n")?;
+    write_file(r, "sys/class/power_supply/BAT2/type", "Battery\n")?;
+    write_file(r, "sys/class/power_supply/BAT3/type", "Battery\n")?;
+    write_file(r, "sys/class/power_supply/BAT3/cycle_count", "bad\n")?;
+
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(r));
+    let snap = collector.collect(&MockNvidiaRunner::missing());
+
+    let bat0 = snap
+        .batteries
+        .iter()
+        .find(|b| b.name == "BAT0")
+        .ok_or("missing BAT0")?;
+    assert_eq!(bat0.cycle_count, Some(0));
+    assert_eq!(
+        bat0.effective_cycle_count_status(),
+        omendeck_core::CycleCountStatus::SysfsZeroUnconfirmed
+    );
+    // Non-8C78 board must NOT cite the 8C78/590 external diagnostic comparison.
+    let bat0_note = bat0.cycle_count_note.as_deref().ok_or("missing note")?;
+    assert!(bat0_note.contains("sysfs-class-power ABI"));
+    assert!(!bat0_note.contains("8C78"));
+    assert!(!bat0_note.contains("590"));
+
+    let bat1 = snap
+        .batteries
+        .iter()
+        .find(|b| b.name == "BAT1")
+        .ok_or("missing BAT1")?;
+    assert_eq!(bat1.cycle_count, Some(112));
+    assert_eq!(
+        bat1.effective_cycle_count_status(),
+        omendeck_core::CycleCountStatus::ReportedPositive
+    );
+    assert_eq!(bat1.cycle_count_note, None);
+    assert_eq!(bat1.cycles_display(), "112 (sysfs)");
+
+    let bat2 = snap
+        .batteries
+        .iter()
+        .find(|b| b.name == "BAT2")
+        .ok_or("missing BAT2")?;
+    assert_eq!(bat2.cycle_count, None);
+    assert_eq!(
+        bat2.effective_cycle_count_status(),
+        omendeck_core::CycleCountStatus::Missing
+    );
+    assert_eq!(bat2.cycle_count_note, None);
+
+    let bat3 = snap
+        .batteries
+        .iter()
+        .find(|b| b.name == "BAT3")
+        .ok_or("missing BAT3")?;
+    assert_eq!(bat3.cycle_count, None);
+    assert_eq!(
+        bat3.effective_cycle_count_status(),
+        omendeck_core::CycleCountStatus::Unavailable
+    );
+    assert!(bat3.cycle_count_note.is_some());
     Ok(())
 }
 

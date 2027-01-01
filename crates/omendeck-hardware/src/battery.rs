@@ -1,7 +1,7 @@
 //! Dynamic `/sys/class/power_supply/*` battery enumeration and unit normalization.
 
 use crate::sysfs::SafeSysfs;
-use omendeck_core::{BatteryInfo, OmenDeckError};
+use omendeck_core::{BatteryInfo, CycleCountStatus, OmenDeckError};
 
 #[derive(Debug, Clone, Default)]
 pub struct BatteryScan {
@@ -62,7 +62,8 @@ pub fn discover_batteries_detailed(sysfs: &SafeSysfs) -> BatteryScan {
 
         let health_percent =
             BatteryInfo::compute_health_percent(energy_full_wh, energy_full_design_wh);
-        let cycle_count = read_u32(sysfs, &format!("{base}/cycle_count"));
+        let (cycle_count, cycle_count_status, cycle_count_note) =
+            read_cycle_count(sysfs, &format!("{base}/cycle_count"));
 
         scan.batteries.push(BatteryInfo {
             name,
@@ -75,10 +76,47 @@ pub fn discover_batteries_detailed(sysfs: &SafeSysfs) -> BatteryScan {
             energy_full_design_wh,
             health_percent,
             cycle_count,
+            cycle_count_status: Some(cycle_count_status),
+            cycle_count_note,
             source: format!("/{base}"),
         });
     }
     scan
+}
+
+fn read_cycle_count(
+    sysfs: &SafeSysfs,
+    rel: &str,
+) -> (Option<u32>, CycleCountStatus, Option<String>) {
+    match sysfs.read_trimmed(rel) {
+        Ok(raw) => match raw.parse::<u32>() {
+            Ok(0) => (
+                Some(0),
+                CycleCountStatus::SysfsZeroUnconfirmed,
+                Some(
+                    "sysfs reported 0; per Linux sysfs-class-power ABI, 0 means cycle count info is not available (does not confirm zero physical cycles)."
+                        .to_string(),
+                ),
+            ),
+            Ok(n) => (Some(n), CycleCountStatus::ReportedPositive, None),
+            Err(_) => (
+                None,
+                CycleCountStatus::Unavailable,
+                Some("non-numeric or out-of-range cycle_count attribute in sysfs.".to_string()),
+            ),
+        },
+        Err(OmenDeckError::Unavailable(_)) => (None, CycleCountStatus::Missing, None),
+        Err(OmenDeckError::PermissionDenied(_)) => (
+            None,
+            CycleCountStatus::Unavailable,
+            Some("permission denied reading sysfs cycle_count.".to_string()),
+        ),
+        Err(_) => (
+            None,
+            CycleCountStatus::Unavailable,
+            Some("error reading sysfs cycle_count.".to_string()),
+        ),
+    }
 }
 
 fn charge_to_wh(sysfs: &SafeSysfs, base: &str, attr: &str, voltage_v: Option<f64>) -> Option<f64> {

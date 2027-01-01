@@ -72,7 +72,7 @@ Press **`Ctrl+1`** through **`Ctrl+8`** (or click the sidebar) to check each vie
    - Confirm **Custom Fan Curves** stays disabled.
    - If raw `0` appears on any boot, confirm it displays as **`Unverified (raw 0 — not confirmed stopped)`** and is **not** plotted as `0 RPM`.
 4. **Battery (`Ctrl+4`):**
-   - Confirm health displays as **`Est. Health: ~82.7%`** (explicitly labeled as an estimate) and cycles display as **`Cycles (sysfs): 0`** (or actual firmware value / `N/A` if missing).
+   - Confirm health displays as **`Est. Health: ~82.7%`** (explicitly labeled as an estimate) and cycles display as **`Cycles: Unavailable (raw sysfs: 0 — unconfirmed)`** when sysfs returns `0` (per Linux ABI, `0` means info is not available), `Cycles: <N> (sysfs)` for positive counts, or `Unavailable (missing sysfs attribute)` when absent.
 5. **GPU (`Ctrl+5`):**
    - Confirm RTX 4060 identity, driver version, P-state, load, VRAM, temp, and watts display accurately (or `Unavailable` if `[N/A]`).
 6. **Hardware (`Ctrl+6`):**
