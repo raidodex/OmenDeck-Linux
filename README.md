@@ -31,7 +31,7 @@ Launch **OmenDeck Linux** from your application menu or run `omendeck-linux-gui`
 - **Still unverified / disabled:** Clean-boot `hp_wmi`-only fan RPM readback (without OHMAN), sustained multi-load RPM behavior, Wayland desktop rendering, other HP OMEN / Victus models, and all hardware write controls (`DisabledBySafety`).
 
 > [!NOTE]
-> Fixes for `coretemp` package temperature selection (`Package id 0` vs `Core 8`), `omen8c78_rpm_observed` classification, uncertain unlabeled `acpitz` flagging, and estimated battery health labeling are on `main` after `v0.1.0-beta.1`. No new release tag has been cut yet.
+> **`v0.1.1-beta.1` Release Candidate (not yet tagged or published):** Prepared from commit `e0d6bfa` (`0.1.1` package metadata) incorporating the first physical `8C78` (`BIOS F.20`) report findings: `omen8c78_rpm_observed` classification, `coretemp` `Package id 0` selection fix, uncertain unlabeled `acpitz` annotations, explicit estimated battery health, verified missing `cycle_count` (`None`) handling, clearer pending CPU sampling, and a minimal redacted regression fixture. **Caveat:** the physical snapshot came from **one machine with `/dev/ohman-wmi` present** — independent `hp_wmi`-only fan verification is **not** claimed, and all hardware write controls remain disabled. See [docs/RELEASE_NOTES_v0.1.1-beta.1.md](docs/RELEASE_NOTES_v0.1.1-beta.1.md) and [docs/BETA_TESTING.md](docs/BETA_TESTING.md). The published `v0.1.0-beta.1` release above remains unchanged.
 
 ## Key Design Principles
 

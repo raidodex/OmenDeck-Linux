@@ -27,12 +27,11 @@ Every OmenDeck Linux release must pass the Ubuntu 24.04 CI workflow (`.github/wo
 - Ensure `LICENSE` (MIT) remains clean of any GPL-copied code.
 - Attach `SHA256SUMS.txt` and clear release notes documenting what is read-only vs enabled, what was physically tested, and what remains unverified.
 
-## Current `0.1.0` Status
+## Current `0.1.1` Beta Candidate Status (Not Yet Published)
 
-- **Verified in Ubuntu 24.04.5 LTS CI (`rustc 1.101.0`, `gtk4 4.14.5`, `libadwaita-1 1.5.0`, `lintian 2.117.0ubuntu1.6`):**
-  - `cargo fmt --all -- --check`, `cargo build --workspace --locked`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo test --workspace --locked`, `cargo test --workspace --doc --locked`, `cargo audit` (RustSec).
-  - Synthetic `8C78` CLI smoke test verifying `unverified_zero`, zero serial leak, and `profile set` refusal.
-  - `desktop-file-validate`, `appstreamcli validate --no-net`, stripped `.deb` build, `lintian` (0 errors, 0 warnings), `apt-get install`, Xvfb GUI smoke (`Ctrl+1..8`, `Ctrl+Q` clean exit, screenshots), and `apt-get purge` cleanup.
-- **Pending before tagging / public release:**
-  - Physical validation on HP OMEN 16-wf1096TX (`8C78`, Ubuntu 24.04.5, kernel `7.0.0-56-generic`) per [HARDWARE_VALIDATION_8C78.md](HARDWARE_VALIDATION_8C78.md).
-  - Live Wayland session visual check on physical desktop hardware.
+- **Baseline code commit:** `e0d6bfabf507e2546f136d4a78772cbe8e1b4c87` (verified in, Ubuntu 24.04.5 LTS CI passed).
+- **Existing published beta:** `v0.1.0-beta.1` remains unchanged on GitHub Releases.
+- **Included in `0.1.1` (`v0.1.1-beta.1` candidate):** `omen8c78_rpm_observed` refinement, `coretemp` `Package id 0` selection fix, uncertain unlabeled `acpitz` annotations, explicit estimated battery health, missing `cycle_count` (`None`) test, clearer pending CPU sampling, capability matrix cleanup, and redacted fixture `tests/fixtures/8c78-physical-positive-rpm-bios-f20.json`.
+- **Single-machine disclosure:** First physical `8C78` (`BIOS F.20`) report came from **one machine with `/dev/ohman-wmi` present**. Independent `hp_wmi`-only fan verification is not claimed. All write controls remain `DisabledBySafety`.
+- **Release notes & tester guide:** [RELEASE_NOTES_v0.1.1-beta.1.md](RELEASE_NOTES_v0.1.1-beta.1.md) and [BETA_TESTING.md](BETA_TESTING.md).
+- **Pending before tagging/publishing `v0.1.1-beta.1`:** Explicit maintainer approval to tag and publish the GitHub Pre-release; follow-up physical validation (clean boot without `/dev/ohman-wmi`, idle-vs-load RPM sweep, Wayland/X11 GUI check).

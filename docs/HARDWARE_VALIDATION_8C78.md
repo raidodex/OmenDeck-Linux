@@ -48,10 +48,10 @@ This document tracks **evidence-backed physical validation** alongside the safe 
 
 ## Step-by-Step Read-Only Checklist (For Additional Testers)
 
-1. **Install `.deb`:**
+1. **Install `.deb` (`0.1.1` beta candidate):**
    ```bash
    sha256sum -c SHA256SUMS.txt
-   sudo apt-get install -y ./omendeck-linux_0.1.0_amd64.deb
+   sudo apt-get install -y ./omendeck-linux_0.1.1_amd64.deb
    ```
    Confirm `systemctl is-enabled omendeck-helper.service || true` prints `disabled` or `not-found`.
 2. **Hardware Identification (CLI, no `sudo`):**

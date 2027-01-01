@@ -1,3 +1,21 @@
+omendeck-linux (0.1.1) noble; urgency=medium
+
+  * Refine board 8C78 classification to omen8c78_rpm_observed when positive
+    read-only hp hwmon fan RPM is observed; preserve UnverifiedZero handling
+    for raw 0 readings and keep all write controls disabled by safety policy.
+  * Fix coretemp/k10temp/zenpower CPU package temperature selection to prefer
+    Package id 0 / Tctl / Tdie instead of arbitrary Core sensors.
+  * Annotate unlabeled low acpitz readings (< 20 C) as uncertain without
+    dropping raw sensor data.
+  * Label battery health explicitly as an estimate and preserve missing
+    cycle_count as unavailable (None) rather than 0.
+  * Keep first-sample CPU usage honestly unavailable until the second
+    /proc/stat poll completes.
+  * Disclose that the first physical 8C78 snapshot (BIOS F.20) came from one
+    machine with /dev/ohman-wmi present; hp_wmi-only readback is not isolated.
+
+ -- Raido Dex <raido.dex@gmail.com>  Fri, 01 Jan 2027 08:30:00 +0000
+
 omendeck-linux (0.1.0) noble; urgency=medium
 
   * Initial read-only-first release of OmenDeck Linux by Raido Dex.

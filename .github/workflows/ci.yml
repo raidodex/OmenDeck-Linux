@@ -105,13 +105,13 @@ jobs:
       - name: Build, inspect, and lint .deb package
         run: |
           ./scripts/package.sh
-          dpkg-deb --info dist/omendeck-linux_0.1.0_amd64.deb
-          dpkg-deb --contents dist/omendeck-linux_0.1.0_amd64.deb
+          dpkg-deb --info dist/omendeck-linux_0.1.1_amd64.deb
+          dpkg-deb --contents dist/omendeck-linux_0.1.1_amd64.deb
           cat dist/SHA256SUMS.txt
-          lintian --no-tag-display-limit dist/omendeck-linux_0.1.0_amd64.deb
+          lintian --no-tag-display-limit dist/omendeck-linux_0.1.1_amd64.deb
       - name: Install .deb and run Xvfb GTK4 GUI smoke test (all 8 views + close)
         run: |
-          sudo apt-get install -y ./dist/omendeck-linux_0.1.0_amd64.deb
+          sudo apt-get install -y ./dist/omendeck-linux_0.1.1_amd64.deb
           omendeck-linux --help >/dev/null
           test -x /usr/bin/omendeck-linux-gui
           test -x /usr/libexec/omendeck-privileged-helper
@@ -193,9 +193,9 @@ jobs:
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
-          name: omendeck-linux-0.1.0-ubuntu24.04-amd64
+          name: omendeck-linux-0.1.1-ubuntu24.04-amd64
           path: |
-            dist/omendeck-linux_0.1.0_amd64.deb
+            dist/omendeck-linux_0.1.1_amd64.deb
             dist/SHA256SUMS.txt
       - name: Upload Xvfb GUI smoke screenshots
         if: always()

@@ -35,7 +35,7 @@ Newer kernels (toward 2028 LTS removal) log a one-time notice when userspace rea
 
 ## `omendeck-linux profile set` Refuses to Write
 
-In `0.1.0`, live profile switching is gated behind **`DisabledBySafety`** until physical validation on `8C78` is completed and `omendeck-privileged-helper` is configured through Polkit (`auth_admin_keep`). Read-only inspection (`profile get`, `capabilities`, `doctor`) continues to work without root.
+In `0.1.x`, live profile switching is gated behind **`DisabledBySafety`** until physical validation on `8C78` is completed and `omendeck-privileged-helper` is configured through Polkit (`auth_admin_keep`). Read-only inspection (`profile get`, `capabilities`, `doctor`) continues to work without root.
 
 ## NVIDIA Metrics Show `Unavailable`
 
