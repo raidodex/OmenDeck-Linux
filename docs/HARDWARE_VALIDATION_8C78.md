@@ -2,10 +2,13 @@
 
 This document tracks **evidence-backed physical validation** alongside the safe read-only test checklist for **OmenDeck Linux**. No raw diagnostic JSON or tester-identifying material is stored in this repository.
 
-## First Physical Snapshot (`v0.1.0-beta.1`, Single Machine)
+## First Physical Snapshot (`v0.1.0-beta.1`, `2027-01-01T03:55:56Z`, Single Machine)
+
+*(Recorded separately from Snapshot 2 below; existing evidence preserved unchanged.)*
 
 | Field | Observed Value (Redacted) |
 | --- | --- |
+| Software version / timestamp | `v0.1.0` (`2027-01-01T03:55:56.413Z`, `timestamp_ms: 1798775756413`) |
 | DMI product / board | `OMEN by HP Gaming Laptop 16-wf1xxx` / `8C78` (vendor: `HP`) |
 | BIOS version | `F.20` |
 | OS / Kernel / Arch | `Ubuntu 24.04.5 LTS` / `7.0.0-56-generic` / `x86_64` |
@@ -19,6 +22,44 @@ This document tracks **evidence-backed physical validation** alongside the safe 
 | `hwmon` (`acpitz`) | `temp1_input = 27.8 C` (unlabeled); `temp2_input = 10.0 C` (unlabeled — **marked uncertain**) |
 | Modules / nodes | `hp_wmi` loaded; **`/dev/ohman-wmi` present** (stat-only check; never opened or called) |
 | Regression fixture | `tests/fixtures/8c78-physical-positive-rpm-bios-f20.json` (minimal, redacted, no serial/UUID/timestamp) |
+
+## Second Physical Snapshot (`v0.1.1-beta.1`, `2027-01-01T09:13:51Z`, Same Machine)
+
+Historical redacted JSON evidence: [8c78-v0.1.1-diagnostic-2027-01-01.json](validation-evidence/8c78-v0.1.1-diagnostic-2027-01-01.json) (audited: `redacted: true`, `product_serial: null`, `product_uuid: null`, zero personal identifiers).
+
+| Field | Observed Value (Redacted) |
+| --- | --- |
+| Software version / timestamp | `v0.1.1` (`2027-01-01T09:13:51.348Z`, `timestamp_ms: 1798794831348`) |
+| Board classification | **`omen8c78_rpm_observed`** (both `identity.classification` and `board_classification`) |
+| DMI product / board / BIOS | `OMEN by HP Gaming Laptop 16-wf1xxx` / `8C78` / `F.20` |
+| OS / Kernel / Arch | `Ubuntu 24.04.5 LTS` / `7.0.0-56-generic` / `x86_64` |
+| CPU | `Intel(R) Core(TM) i7-14650HX` (24 logical CPUs, `usage_percent: null` in 1-shot CLI, avg freq `1322.2 MHz`, load `0.91 / 0.61 / 2.12`) |
+| CPU package temp (`coretemp`) | **`46.0 C`** (`temp1_input` / `Package id 0`; `Core 8` was `39.0 C` — **fix confirmed on physical `8C78`**) |
+| Memory | `16,064,544 KiB` total, `10,789,316 KiB` available (`32.8%` used at CLI capture; `31.6%` in GUI screenshot) |
+| GPU (`nvidia-smi`) | `NVIDIA GeForce RTX 4060 Laptop GPU`, driver `620.85.02`, **`P0`**, `0.0%`, `11 / 8188 MiB`, `40.45 C`, **`power_draw_w: 590.01`** *(anomalous — see investigation below)* |
+| Battery (`BAT1`) | `Full`, `100%`, `12.801 V`, `0.0 W`, `68.6 / 68.6 Wh` vs `83.0 Wh` design (**est. health `82.65%`**), `cycle_count = 0` (sysfs) |
+| Platform profile | Class interface `/sys/class/platform-profile/platform-profile-0` (`hp-wmi`), `performance` (`low-power`, `balanced`, `performance`) |
+| `hwmon` (`hp`) | `fan1_input = 2500`, `fan2_input = 2500` (read-only), `pwm1_enable = 2` (raw, unresolved) |
+| `hwmon` (`acpitz`) | `temp1_input = 27.8 C` (unlabeled); `temp2_input = 10.0 C` (`quality_note` present — **confirmed on physical `8C78`**) |
+| Modules / nodes | `hp_wmi` loaded; **`/dev/ohman-wmi` present** (stat-only; never opened or called) |
+
+### Actual `v0.1.1-beta.1` GUI Screenshots (Metadata-Stripped)
+
+Both PNGs were visually inspected for personal information (none present) and had `tEXt` metadata chunks (`Software`, `Creation Time` / local timezone) stripped without altering pixels.
+
+![OmenDeck Linux v0.1.1 Overview view on HP OMEN 8C78 showing live 1.0% CPU usage and corrected classification](validation-evidence/8c78-v0.1.1-overview-2027-01-01.png)
+
+![OmenDeck Linux v0.1.1 Cooling view on HP OMEN 8C78 showing both 2500 RPM read-only readings and disabled custom fan curves](validation-evidence/8c78-v0.1.1-cooling-2027-01-01.png)
+
+- **Overview (`8c78-v0.1.1-overview-2027-01-01.png`):** Shows `Board 8C78 — HP OMEN 16-wf1xxx (8C78 — Read-Only Fan RPM Observed; Control Disabled)`, `CPU Usage: 1.0%` (live sparkline populated after poll #2+), and `Memory Used: 31.6%`.
+- **Cooling (`8c78-v0.1.1-cooling-2027-01-01.png`):** Shows `hp / fan1_input: 2500 RPM`, `hp / fan2_input: 2500 RPM`, `hp / pwm1_enable: Raw value: 2 (Observed, unresolved — untouched)`, a mostly flat sparkline around `2500` RPM with one brief slight upward blip (exact value not displayed), and **`Custom Fan Curves (Disabled by Safety Policy in v0.1)`** remaining disabled.
+- **CPU usage semantics (`null` vs `1.0%`):** Single-shot `omendeck-linux doctor` runs take only one `/proc/stat` sample, so `cpu.usage_percent` stays `null` (never converted to `0%`). The live GTK4 worker samples continuously and displays `1.0%` after the second sample completes.
+
+### Anomalous GPU Power Investigation (`power_draw_w = 590.01` at `P0` / `0%` / `40.45 C`)
+
+- **Command & parsing audit (`crates/omendeck-hardware/src/gpu.rs`):** `nvidia-smi` is invoked with `--query-gpu=name,driver_version,pstate,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits` (watts directly; zero scaling or unit conversion). Columns 3–6 align cleanly (`0%`, `11 MiB`, `8188 MiB`, `40.45 C`), and Snapshot 1 from the exact same laptop and driver (`620.85.02`, `P8`) parsed cleanly as `1.79 W`.
+- **Root-cause finding:** This is **not** a CSV parser or unit-conversion bug — it is a driver/firmware-reported `nvidia-smi` `power.draw` anomaly (observed in `P0` while utilization was `0%`, VRAM was `11 MiB`, and temperature was `40.45 C`; cannot be independently interpreted from a single snapshot). Previously, `gpu.rs` only applied a `0.0..=1000.0 W` bound, so `590.01 W` passed silently with `note: null`.
+- **Fix applied on `main` (post-`v0.1.1-beta.1`):** `gpu.rs` now treats `power.draw` as **`None` (unavailable/uncertain)** with an explicit `gpu.note` preserving the raw driver-reported wattage when either (a) outside `0–1000 W` / malformed, or (b) **`> 300 W` while utilization `<= 5%` and temperature `<= 55 C`**. Values are **never silently clamped or corrected**, legitimate high-load desktop wattages (e.g., `500 W` at `98%` / `78 C`) stay intact, and `omendeck-diagnostics` plain output now prints `GPU note:`.
 
 ### Scope & Caveats
 

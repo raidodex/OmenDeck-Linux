@@ -1,0 +1,479 @@
+{
+  "tool": "omendeck-linux",
+  "version": "0.1.1",
+  "redacted": true,
+  "snapshot": {
+    "timestamp_ms": 1798794831348,
+    "identity": {
+      "os_pretty_name": "Ubuntu 24.04.5 LTS",
+      "kernel_release": "7.0.0-56-generic",
+      "architecture": "x86_64",
+      "sys_vendor": "HP",
+      "product_name": "OMEN by HP Gaming Laptop 16-wf1xxx",
+      "board_vendor": "HP",
+      "board_name": "8C78",
+      "bios_version": "F.20",
+      "product_serial": null,
+      "product_uuid": null,
+      "classification": "omen8c78_rpm_observed"
+    },
+    "board_classification": "omen8c78_rpm_observed",
+    "cpu": {
+      "model_name": "Intel(R) Core(TM) i7-14650HX",
+      "logical_cpus": 24,
+      "usage_percent": null,
+      "package_temp_c": 46.0,
+      "avg_freq_mhz": 1322.18125,
+      "load_avg_1m": 0.91,
+      "load_avg_5m": 0.61,
+      "load_avg_15m": 2.12,
+      "source": "/proc/cpuinfo, /proc/stat, /proc/loadavg"
+    },
+    "memory": {
+      "total_kib": 16064544,
+      "available_kib": 10789316,
+      "swap_total_kib": 4194300,
+      "swap_free_kib": 4030608,
+      "source": "/proc/meminfo"
+    },
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+      "driver_version": "620.85.02",
+      "pstate": "P0",
+      "utilization_percent": 0.0,
+      "memory_used_mib": 11,
+      "memory_total_mib": 8188,
+      "temperature_c": 40.45,
+      "power_draw_w": 590.01,
+      "source": "nvidia-smi",
+      "note": null
+    },
+    "batteries": [
+      {
+        "name": "BAT1",
+        "status": "Full",
+        "capacity_percent": 100,
+        "voltage_v": 12.801,
+        "power_w": 0.0,
+        "energy_now_wh": 68.6,
+        "energy_full_wh": 68.6,
+        "energy_full_design_wh": 83.0,
+        "health_percent": 82.65060240963855,
+        "cycle_count": 0,
+        "source": "/sys/class/power_supply/BAT1"
+      }
+    ],
+    "platform_profiles": [
+      {
+        "interface_kind": "class",
+        "provider_name": "hp-wmi",
+        "current": "performance",
+        "choices": [
+          "low-power",
+          "balanced",
+          "performance"
+        ],
+        "source_path": "/sys/class/platform-profile/platform-profile-0",
+        "deprecated_interface": false
+      }
+    ],
+    "hwmon_sensors": [
+      {
+        "device_dir": "hwmon1",
+        "device_name": "acpitz",
+        "attribute": "temp1_input",
+        "label": null,
+        "raw_value": "27800",
+        "temp_c": 27.8,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon1",
+        "device_name": "acpitz",
+        "attribute": "temp2_input",
+        "label": null,
+        "raw_value": "10000",
+        "temp_c": 10.0,
+        "fan_reading": null,
+        "quality_note": "Uncertain unlabeled acpitz reading (10.0 C < 20 C); not confirmed as a component temperature."
+      },
+      {
+        "device_dir": "hwmon3",
+        "device_name": "nvme",
+        "attribute": "temp1_input",
+        "label": "Composite",
+        "raw_value": "39850",
+        "temp_c": 39.85,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon3",
+        "device_name": "nvme",
+        "attribute": "temp2_input",
+        "label": "Sensor 1",
+        "raw_value": "34850",
+        "temp_c": 34.85,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon3",
+        "device_name": "nvme",
+        "attribute": "temp3_input",
+        "label": "Sensor 2",
+        "raw_value": "37850",
+        "temp_c": 37.85,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon4",
+        "device_name": "nvme",
+        "attribute": "temp1_input",
+        "label": "Composite",
+        "raw_value": "37850",
+        "temp_c": 37.85,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon4",
+        "device_name": "nvme",
+        "attribute": "temp2_input",
+        "label": "Sensor 1",
+        "raw_value": "37850",
+        "temp_c": 37.85,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon4",
+        "device_name": "nvme",
+        "attribute": "temp3_input",
+        "label": "Sensor 2",
+        "raw_value": "37850",
+        "temp_c": 37.85,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon4",
+        "device_name": "nvme",
+        "attribute": "temp9_input",
+        "label": "Sensor 8",
+        "raw_value": "37850",
+        "temp_c": 37.85,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon7",
+        "device_name": "hp",
+        "attribute": "fan1_input",
+        "label": null,
+        "raw_value": "2500",
+        "temp_c": null,
+        "fan_reading": {
+          "state": "rpm",
+          "rpm": 2500
+        }
+      },
+      {
+        "device_dir": "hwmon7",
+        "device_name": "hp",
+        "attribute": "fan2_input",
+        "label": null,
+        "raw_value": "2500",
+        "temp_c": null,
+        "fan_reading": {
+          "state": "rpm",
+          "rpm": 2500
+        }
+      },
+      {
+        "device_dir": "hwmon7",
+        "device_name": "hp",
+        "attribute": "pwm1_enable",
+        "label": "Raw pwm1_enable (read-only)",
+        "raw_value": "2",
+        "temp_c": null,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon8",
+        "device_name": "iwlwifi_1",
+        "attribute": "temp1_input",
+        "label": null,
+        "raw_value": "34000",
+        "temp_c": 34.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp10_input",
+        "label": "Core 8",
+        "raw_value": "39000",
+        "temp_c": 39.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp14_input",
+        "label": "Core 12",
+        "raw_value": "40000",
+        "temp_c": 40.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp18_input",
+        "label": "Core 16",
+        "raw_value": "38000",
+        "temp_c": 38.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp1_input",
+        "label": "Package id 0",
+        "raw_value": "46000",
+        "temp_c": 46.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp22_input",
+        "label": "Core 20",
+        "raw_value": "38000",
+        "temp_c": 38.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp26_input",
+        "label": "Core 24",
+        "raw_value": "43000",
+        "temp_c": 43.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp2_input",
+        "label": "Core 0",
+        "raw_value": "39000",
+        "temp_c": 39.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp30_input",
+        "label": "Core 28",
+        "raw_value": "38000",
+        "temp_c": 38.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp34_input",
+        "label": "Core 32",
+        "raw_value": "44000",
+        "temp_c": 44.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp35_input",
+        "label": "Core 33",
+        "raw_value": "44000",
+        "temp_c": 44.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp36_input",
+        "label": "Core 34",
+        "raw_value": "45000",
+        "temp_c": 45.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp37_input",
+        "label": "Core 35",
+        "raw_value": "45000",
+        "temp_c": 45.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp38_input",
+        "label": "Core 36",
+        "raw_value": "42000",
+        "temp_c": 42.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp39_input",
+        "label": "Core 37",
+        "raw_value": "42000",
+        "temp_c": 42.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp40_input",
+        "label": "Core 38",
+        "raw_value": "42000",
+        "temp_c": 42.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp41_input",
+        "label": "Core 39",
+        "raw_value": "42000",
+        "temp_c": 42.0,
+        "fan_reading": null
+      },
+      {
+        "device_dir": "hwmon9",
+        "device_name": "coretemp",
+        "attribute": "temp6_input",
+        "label": "Core 4",
+        "raw_value": "37000",
+        "temp_c": 37.0,
+        "fan_reading": null
+      }
+    ],
+    "pwm1_enable_raw": "2",
+    "hp_wmi_loaded": true,
+    "ohman_wmi_device_present": true,
+    "capabilities": {
+      "entries": {
+        "system_identity": {
+          "id": "system_identity",
+          "status": "read_only",
+          "source": "/sys/class/dmi/id, /etc/os-release, /proc/version",
+          "reason": "Read-only DMI, OS, and kernel identification active (8C78 single-unit snapshot recorded; not universal)."
+        },
+        "cpu_telemetry": {
+          "id": "cpu_telemetry",
+          "status": "read_only",
+          "source": "/proc/cpuinfo, /proc/stat, /proc/loadavg",
+          "reason": "Read-only CPU metadata and load averages active; usage requires two /proc/stat samples (computed on subsequent polls)."
+        },
+        "memory_telemetry": {
+          "id": "memory_telemetry",
+          "status": "read_only",
+          "source": "/proc/meminfo",
+          "reason": "Read-only /proc/meminfo reporting active."
+        },
+        "gpu_identity": {
+          "id": "gpu_identity",
+          "status": "read_only",
+          "source": "nvidia-smi",
+          "reason": "NVIDIA identity/driver/P-state parsed from nvidia-smi."
+        },
+        "gpu_live_metrics": {
+          "id": "gpu_live_metrics",
+          "status": "read_only",
+          "source": "nvidia-smi",
+          "reason": "Live GPU metrics reported by nvidia-smi."
+        },
+        "battery_telemetry": {
+          "id": "battery_telemetry",
+          "status": "read_only",
+          "source": "/sys/class/power_supply",
+          "reason": "Dynamic battery enumeration active; health percentage is an estimate from firmware-reported full/design energy."
+        },
+        "battery_charge_limit": {
+          "id": "battery_charge_limit",
+          "status": "unavailable",
+          "source": "/sys/devices/platform/hp-wmi/battery_charge_mode",
+          "reason": "Not exposed by mainline hp_wmi on 8C78; out-of-tree writes are disabled in v0.1."
+        },
+        "hwmon_sensors": {
+          "id": "hwmon_sensors",
+          "status": "read_only",
+          "source": "/sys/class/hwmon/*",
+          "reason": "Dynamic scan located hwmon device named 'hp' without hardcoded index; unlabeled low acpitz reading(s) marked uncertain."
+        },
+        "hp_wmi_module": {
+          "id": "hp_wmi_module",
+          "status": "read_only",
+          "source": "/proc/modules, /sys/module/hp_wmi",
+          "reason": "Upstream hp_wmi module detected (read-only observation; untouched by OmenDeck Linux)."
+        },
+        "platform_profile_read": {
+          "id": "platform_profile_read",
+          "status": "read_only",
+          "source": "/sys/class/platform-profile/platform-profile-0",
+          "reason": "Detected class interface (3 choices)."
+        },
+        "platform_profile_write": {
+          "id": "platform_profile_write",
+          "status": "disabled_by_safety",
+          "source": "/sys/class/platform-profile/platform-profile-0",
+          "reason": "Helper & Polkit allowlist exist, but live writes remain disabled until explicit write validation."
+        },
+        "fan_rpm_read": {
+          "id": "fan_rpm_read",
+          "status": "read_only",
+          "source": "/sys/class/hwmon/*/fan*_input",
+          "reason": "Positive fan RPM observed via hwmon (read-only). Note: /dev/ohman-wmi is also present; hp_wmi-only readback is not isolated and RPM range/control are unverified."
+        },
+        "fan_control_write": {
+          "id": "fan_control_write",
+          "status": "disabled_by_safety",
+          "source": "/sys/class/hwmon/*/pwm1_enable",
+          "reason": "Automatic fan overrides and custom curves remain disabled in v0.1; positive RPM readback does not authorize fan writes."
+        },
+        "pwm_mode_read": {
+          "id": "pwm_mode_read",
+          "status": "observed_unresolved",
+          "source": "/sys/class/hwmon/hwmon7/pwm1_enable",
+          "reason": "Observed raw pwm1_enable=2; semantics remain unresolved and unmodified."
+        },
+        "keyboard_rgb": {
+          "id": "keyboard_rgb",
+          "status": "unavailable",
+          "source": "/sys/class/leds/hp::*",
+          "reason": "No confirmed keyboard RGB interface on mainline hp_wmi for 8C78."
+        },
+        "gpu_mux_switch": {
+          "id": "gpu_mux_switch",
+          "status": "unavailable",
+          "source": "/sys/devices/platform/hp-wmi/gpu_mux_mode",
+          "reason": "GPU MUX switching requires out-of-tree/unverified firmware support; disabled in v0.1."
+        },
+        "raw_ec_access": {
+          "id": "raw_ec_access",
+          "status": "disabled_by_safety",
+          "source": "EC / WMI mailbox",
+          "reason": "Zero raw embedded controller writes and zero custom DKMS modules in v0.1."
+        },
+        "third_party_ohman_wmi": {
+          "id": "third_party_ohman_wmi",
+          "status": "partially_reported",
+          "source": "/dev/ohman-wmi (stat only)",
+          "reason": "Detected /dev/ohman-wmi via stat only (never opened or called). OHMAN lists 8C78 without a verified checkmark; single owner reported >4,800 RPM EC override externally."
+        }
+      }
+    },
+    "notes": [
+      "Sensor hwmon1/temp2_input (acpitz, 10.0 C) is unlabeled and below 20 C; marked uncertain rather than a confirmed component temperature.",
+      "Detected /dev/ohman-wmi node (presence check only; OmenDeck Linux never opens or calls it)."
+    ]
+  }
+}

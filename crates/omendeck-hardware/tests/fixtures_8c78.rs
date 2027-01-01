@@ -629,6 +629,27 @@ fn coretemp_never_uses_core_sensor_as_package_temp_when_package_missing() -> Tes
 }
 
 #[test]
+fn snapshot_keeps_gpu_live_metrics_readonly_when_idle_power_spike_flagged() -> TestResult {
+    let tmp = TempDir::new()?;
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(tmp.path()));
+    let runner = MockNvidiaRunner::ok(
+        "NVIDIA GeForce RTX 4060 Laptop GPU, 620.85.02, P0, 0, 11, 8188, 40.45, 590.01\n",
+    );
+    let snap = collector.collect(&runner);
+    let gpu = snap.gpu.ok_or("missing gpu")?;
+    assert_eq!(gpu.power_draw_w, None);
+    assert_eq!(gpu.temperature_c, Some(40.45));
+    assert_eq!(gpu.utilization_percent, Some(0.0));
+    assert_eq!(gpu.memory_used_mib, Some(11));
+    assert!(gpu.note.as_deref().is_some_and(|n| n.contains("590.01 W")));
+    assert_eq!(
+        snap.capabilities.status_of(CapabilityId::GpuLiveMetrics),
+        CapabilityStatus::ReadOnly
+    );
+    Ok(())
+}
+
+#[test]
 fn safe_sysfs_rejects_traversal_and_oversized_reads() -> TestResult {
     let tmp = TempDir::new()?;
     write_file(tmp.path(), "small.txt", "ok\n")?;

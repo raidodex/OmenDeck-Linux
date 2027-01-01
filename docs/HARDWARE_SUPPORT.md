@@ -6,15 +6,19 @@ See also the cross-model [Hardware Compatibility Matrix](HARDWARE_COMPATIBILITY_
 
 ## Initial Reference Hardware: HP OMEN 16-wf1xxx (`8C78`)
 
-Two distinct `8C78` evidence sets exist in this repository:
+Two distinct physical snapshots (same `8C78` unit, both with `/dev/ohman-wmi` present) plus one earlier zero-RPM fixture exist in this repository:
 
-1. **Physical snapshot (`v0.1.0-beta.1`, single unit, BIOS `F.20`):**
+1. **Physical Snapshot 1 (`v0.1.0-beta.1`, `2027-01-01T03:55:56Z`, BIOS `F.20`):**
    - DMI: `OMEN by HP Gaming Laptop 16-wf1xxx` / board `8C78` / BIOS `F.20`
    - OS / Kernel: `Ubuntu 24.04.5 LTS` / `7.0.0-56-generic` (`x86_64`)
-   - CPU / RAM / GPU: `Intel(R) Core(TM) i7-14650HX` (24 logical CPUs) / 16 GB class RAM / `NVIDIA GeForce RTX 4060 Laptop GPU` (driver `620.85.02`)
+   - CPU / RAM / GPU: `Intel(R) Core(TM) i7-14650HX` (24 logical CPUs) / 16 GB class RAM / `NVIDIA GeForce RTX 4060 Laptop GPU` (driver `620.85.02`, `P8`, `1.79 W`)
    - Third-party caveat: **`/dev/ohman-wmi` was present** during capture (stat-only, never opened or called); `hp_wmi`-only fan readback is not isolated from OHMAN.
    - Redacted regression fixture: `tests/fixtures/8c78-physical-positive-rpm-bios-f20.json` (no serial, UUID, hostname, username, MAC, or timestamp).
-2. **Earlier synthetic / owner-reported zero-RPM fixture:**
+2. **Physical Snapshot 2 (`v0.1.1-beta.1`, `2027-01-01T09:13:51Z`, same machine):**
+   - Confirmed `board_classification: omen8c78_rpm_observed`, `cpu.package_temp_c: 46.0` (`Package id 0`), uncertain `acpitz` `10.0 C` `quality_note`, `BAT1` est. health `82.65%`, `fan1_input = 2500` / `fan2_input = 2500`, `pwm1_enable = 2`, live GUI `CPU Usage: 1.0%` (vs `null` in 1-shot CLI), and disabled custom fan curves.
+   - Recorded anomalous `nvidia-smi` `power_draw_w: 590.01` at `P0` / `0%` / `11 MiB` / `40.45 C` (driver/firmware-reported anomaly; handled on `main` as unavailable/uncertain with raw value preserved in `gpu.note`).
+   - Evidence: [JSON](validation-evidence/8c78-v0.1.1-diagnostic-2027-01-01.json), [Overview](validation-evidence/8c78-v0.1.1-overview-2027-01-01.png), [Cooling](validation-evidence/8c78-v0.1.1-cooling-2027-01-01.png).
+3. **Earlier synthetic / owner-reported zero-RPM fixture:**
    - Fixture: `tests/fixtures/8c78-ubuntu-24.04.5-kernel-7.0.0-56.json` (`fan1_input = 0`, `fan2_input = 0`, legacy ACPI `platform_profile`, `nvidia-smi` identity/P-state only). Preserved intact to guard zero-RPM honesty (`UnverifiedZero`).
 
 ### Board Classification (`BoardClassification`)
@@ -43,7 +47,7 @@ Two distinct `8C78` evidence sets exist in this repository:
 | `cpu_telemetry` | Physically observed (1 unit) + synthetic delta test | `ReadOnly` | `i7-14650HX`, 24 threads, freq & load averages; `usage_percent` requires 2 `/proc/stat` samples (`null` in 1-shot CLI). `package_temp_c` fix selects `Package id 0` (`48.0 C`) instead of `Core 8` (`42.0 C`). |
 | `memory_telemetry` | Physically observed (1 unit) | `ReadOnly` | `/proc/meminfo` (`16,064,544 KiB` total, `11,534,268 KiB` available, swap totals). |
 | `gpu_identity` | Physically observed (1 unit) | `ReadOnly` | `RTX 4060 Laptop GPU`, driver `620.85.02`, `P8` via `nvidia-smi`. |
-| `gpu_live_metrics` | Physically observed (1 unit) | `ReadOnly` | `0%`, `11 / 8188 MiB`, `41.28 C`, `1.79 W` via `nvidia-smi` (stays `Unavailable` if `[N/A]`). |
+| `gpu_live_metrics` | Physically observed (1 unit, 2 snapshots) | `ReadOnly` | Snap 1 (`P8`): `0%`, `11 / 8188 MiB`, `41.28 C`, `1.79 W`. Snap 2 (`P0`): `0%`, `11 / 8188 MiB`, `40.45 C`, anomalous driver-reported `590.01 W` (not a parser bug; `main` marks state-implausible idle power `> 300 W` at `<= 5%` / `<= 55 C` as unavailable/uncertain with raw value in `gpu.note`). |
 | `battery_telemetry` | Physically observed (1 unit) | `ReadOnly` | `BAT1` `Full`, `100%`, `12.81 V`, `68.6 / 83.0 Wh` -> **est. health `~82.65%`**; `cycle_count = 0` comes directly from sysfs (missing file returns `None`). |
 | `hwmon_sensors` | Physically observed (1 unit) | `ReadOnly` | Dynamic scan found `acpitz`, `nvme` (x2), `hp`, `iwlwifi_1`, `coretemp`. Unlabeled `acpitz` `10.0 C` (`temp2_input`) is flagged uncertain. |
 | `hp_wmi_module` | Physically observed (1 unit) | `ReadOnly` | `hp_wmi` loaded (untouched). |

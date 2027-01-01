@@ -96,6 +96,9 @@ impl DiagnosticReport {
                 opt(&gpu.driver_version),
                 opt(&gpu.pstate),
             ));
+            if let Some(note) = &gpu.note {
+                out.push_str(&format!("GPU note: {note}\n"));
+            }
         }
 
         if let Some(usage) = s.cpu.usage_percent {
