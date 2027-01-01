@@ -2,6 +2,8 @@
 
 OmenDeck Linux separates every claim into explicit evidence categories: **physically observed on one machine**, **confirmed via synthetic tests**, **read-only support**, **unverified functionality**, **disabled by safety policy**, and **unavailable**. A single diagnostic snapshot or upstream `hp-wmi` commit never authorizes broadening support claims to an entire model family.
 
+See also the cross-model [Hardware Compatibility Matrix](HARDWARE_COMPATIBILITY_MATRIX.md), [Hardware Validation Protocol](HARDWARE_VALIDATION_PROTOCOL.md), and [Hardware Report Template](HARDWARE_REPORT_TEMPLATE.md).
+
 ## Initial Reference Hardware: HP OMEN 16-wf1xxx (`8C78`)
 
 Two distinct `8C78` evidence sets exist in this repository:

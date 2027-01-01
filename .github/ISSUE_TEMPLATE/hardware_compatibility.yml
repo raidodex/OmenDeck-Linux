@@ -1,0 +1,131 @@
+name: Hardware Compatibility Report
+description: Report read-only telemetry results, missing sensors, or discrepancies from an HP OMEN, Victus, or other Linux laptop.
+title: "[Hardware] <Product Family / Board ID>: <short summary>"
+labels: ["hardware-compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping validate **OmenDeck Linux**! Follow [docs/HARDWARE_VALIDATION_PROTOCOL.md](https://github.com/raidodex/OmenDeck-Linux/blob/main/docs/HARDWARE_VALIDATION_PROTOCOL.md) for safe read-only steps.
+
+        **Privacy notice (read before submitting):**
+        - Do **not** include serial numbers, product UUIDs, usernames, hostnames, MAC addresses, or personal account details.
+        - Nothing is uploaded automatically. Export with `omendeck-linux doctor --json` (redacted by default) and **inspect the file manually** before pasting or attaching it.
+        - Do **not** pass `--unredacted`, do **not** run hardware-control experiments, and do **not** open `/dev/ohman-wmi`.
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Report Category
+      description: Choose the option that best matches what you are reporting.
+      options:
+        - Newly detected hardware
+        - Missing fan sensors
+        - Incorrect temperatures
+        - Incorrect battery readings
+        - Missing GPU information
+        - Permission-related issues
+        - GUI discrepancies
+    validations:
+      required: true
+
+  - type: input
+    id: product_family
+    attributes:
+      label: Laptop Product Family
+      placeholder: "e.g., HP OMEN 16-wf1xxx or HP Victus 15-fa0xxx"
+    validations:
+      required: true
+
+  - type: input
+    id: board_id
+    attributes:
+      label: Motherboard / Board Identifier (optional)
+      description: Read-only DMI board_name if shown in Hardware view or doctor output.
+      placeholder: "e.g., 8C78 (omit if unavailable)"
+
+  - type: input
+    id: bios_version
+    attributes:
+      label: BIOS Version (optional)
+      placeholder: "e.g., F.20"
+
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU Model
+      placeholder: "e.g., Intel Core i7-14650HX or AMD Ryzen 7 7840HS"
+    validations:
+      required: true
+
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU Configuration
+      placeholder: "e.g., NVIDIA RTX 4060 Laptop GPU (driver 620.85.02) or iGPU only"
+    validations:
+      required: true
+
+  - type: input
+    id: distro_kernel
+    attributes:
+      label: Linux Distribution, Kernel & Display Session
+      placeholder: "e.g., Ubuntu 24.04.5 LTS | 7.0.0-56-generic | Wayland"
+    validations:
+      required: true
+
+  - type: input
+    id: omendeck_version
+    attributes:
+      label: OmenDeck Linux Version
+      placeholder: "e.g., 0.1.1 (v0.1.1-beta.1)"
+    validations:
+      required: true
+
+  - type: input
+    id: third_party_tools
+    attributes:
+      label: Known Third-Party Hardware Tools (optional)
+      description: Note presence only (do not open or change them).
+      placeholder: "e.g., None observed, /dev/ohman-wmi present, TLP, omen-space"
+
+  - type: textarea
+    id: working_telemetry
+    attributes:
+      label: Working Telemetry (Read-Only)
+      description: Note what displayed accurately (identity, CPU after 2nd poll, memory, GPU, battery, fan RPM, platform-profile detection, GUI shortcuts/exit).
+      placeholder: |
+        - Hardware discovery:
+        - CPU usage (after 2nd poll) & package temp:
+        - Memory:
+        - GPU:
+        - Battery (charge, Est. Health, Cycles):
+        - Fan RPM (idle / normal workload):
+        - Platform-profile detection:
+    validations:
+      required: true
+
+  - type: textarea
+    id: unavailable_or_issues
+    attributes:
+      label: Unavailable Readings, Inaccuracies, or Issues
+      description: Describe missing sensors, uncertain temperatures, permission errors, or GUI discrepancies.
+    validations:
+      required: true
+
+  - type: textarea
+    id: redacted_json
+    attributes:
+      label: Optional Redacted Diagnostic JSON
+      description: Paste or attach output of `omendeck-linux doctor --json` (redacted by default) ONLY after inspecting it manually for personal identifiers.
+      render: json
+
+  - type: checkboxes
+    id: privacy_confirm
+    attributes:
+      label: Privacy & Safety Confirmation
+      options:
+        - label: I reviewed this report (and any attached JSON/screenshots) and confirmed it contains no serial numbers, UUIDs, usernames, hostnames, or MAC addresses.
+          required: true
+        - label: I did not run EC writes, fan overrides, sysfs permission changes, or platform-profile writes to produce this report.
+          required: true

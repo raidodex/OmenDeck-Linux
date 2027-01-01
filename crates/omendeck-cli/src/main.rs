@@ -22,9 +22,12 @@ enum Commands {
         /// Output structured JSON instead of plain text.
         #[arg(long)]
         json: bool,
-        /// Redact serial numbers, UUIDs, usernames in /home paths, and MAC addresses.
-        #[arg(long)]
+        /// Redact serial numbers, UUIDs, usernames in /home paths, and MAC addresses (enabled by default).
+        #[arg(long, conflicts_with = "unredacted")]
         redact: bool,
+        /// Disable default redaction (do NOT share unredacted reports publicly).
+        #[arg(long, conflicts_with = "redact")]
+        unredacted: bool,
         /// Optional mock sysfs/proc root directory for offline fixture testing.
         #[arg(long)]
         sysfs_root: Option<PathBuf>,
@@ -78,9 +81,11 @@ fn main() -> ExitCode {
     match cli.command {
         Commands::Doctor {
             json,
-            redact,
+            redact: _redact,
+            unredacted,
             sysfs_root,
         } => {
+            let redact = !unredacted;
             let report = DiagnosticReport::from_snapshot(collect(sysfs_root), redact);
             if json {
                 match report.to_json_pretty() {
@@ -163,7 +168,7 @@ fn main() -> ExitCode {
             }
             ProfileAction::Set { value } => {
                 eprintln!(
-                    "Refused to write platform profile '{value}': live writes are disabled by safety policy in v0.1 until physical validation on board 8C78 is complete. See docs/SAFETY_MODEL.md."
+                    "Refused to write platform profile '{value}': live writes are disabled by safety policy in v0.1 until explicit per-board physical validation is complete. See docs/SAFETY_MODEL.md."
                 );
                 ExitCode::FAILURE
             }

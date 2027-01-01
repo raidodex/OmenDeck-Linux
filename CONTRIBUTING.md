@@ -1,26 +1,60 @@
 # Contributing to OmenDeck Linux
 
-Thank you for helping improve safe, honest Linux hardware support for HP OMEN and Victus laptops.
+Thank you for helping expand safe, evidence-backed Linux hardware support for HP OMEN and Victus laptops.
 
-## Principles
-1. Never claim support for a board without real observed evidence.
-2. Never add raw EC register offsets or undocumented WMI commands without documented verification, thermal failsafes, and explicit opt-in gating.
-3. Keep hardware discovery separate from GTK4 UI code and back every new quirk with a JSON fixture and unit test.
-4. Preserve license cleanliness — do not copy GPL-2.0/GPL-3.0 code into this MIT-licensed workspace.
+## Ways to Contribute
 
-## Submitting Hardware Support
-Run the read-only diagnostic command (serials and usernames are redacted by default):
+1. **Hardware compatibility reports:** Run the read-only validation steps in [docs/HARDWARE_VALIDATION_PROTOCOL.md](docs/HARDWARE_VALIDATION_PROTOCOL.md) and submit a redacted report via the **Hardware Compatibility Report** GitHub issue template (or [docs/HARDWARE_REPORT_TEMPLATE.md](docs/HARDWARE_REPORT_TEMPLATE.md)).
+2. **Documentation:** Improve troubleshooting notes, clarity, or matrix entries backed by real redacted evidence (never promote unverified models as compatible).
+3. **Synthetic hardware fixtures:** Add offline mock `/sys` and `/proc` test scenarios in `crates/omendeck-hardware/tests/fixtures_multiboard.rs` (or a sibling test file) using strictly synthetic data — never commit raw personal dumps.
+4. **Automated tests:** Add unit, integration, redaction, or security regression tests without weakening existing assertions.
+5. **Bug fixes:** Fix reproducible telemetry parsing, UI honesty, or packaging bugs with minimal targeted diffs and regression tests.
+6. **Pull requests:** Open focused PRs against `main` describing the problem, evidence, verification output, and confirming all safety boundaries remain intact.
 
-```bash
-omendeck-linux doctor --json --redact > board-report.json
-```
+## Safety Constraints (Non-Negotiable)
 
-Review `board-report.json` before attaching it to an issue to verify no personal identifiers remain.
+Contributors must **never** enable or introduce any of the following without explicit multi-boot physical verification, documented failsafes, and maintainer sign-off:
 
-## Local Checks
+- Fan-control writes, max-fan toggles, or custom fan curves.
+- Live `platform_profile` writes from the CLI or GUI (keep `DisabledBySafety`).
+- Raw Embedded Controller (EC) or undocumented WMI mailbox access.
+- Custom DKMS kernel modules or blacklisting/replacing `hp_wmi`.
+- Direct opens or ioctls against `/dev/ohman-wmi` (stat-only presence check only).
+- Running the GTK4 GUI as root (`sudo` / `pkexec`).
+- Interpreting raw `pwm1_enable` values without independent upstream evidence.
+- Marking read-only telemetry as write support, or inferring compatibility for an entire HP model family from one board.
+- Adding analytics, telemetry uploads, or disabling default report redaction.
+
+## Building & Testing Locally
+
+### Headless Rust Workspace (works on Linux, macOS, Windows without GTK4 headers)
+
 ```bash
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy --all-targets --all-features --locked -- -D warnings
+cargo test --locked
+cargo test --doc --locked
 ```
-On machines without GTK4/Libadwaita headers, omit `--workspace` or rely on the default headless members in `Cargo.toml`.
+
+### Full Workspace Including GTK4 / Libadwaita UI (Ubuntu 24.04 LTS)
+
+Install build dependencies (`build-essential pkg-config libgtk-4-dev libadwaita-1-dev desktop-file-utils appstream lintian`), then run:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --workspace --locked
+cargo test --workspace --doc --locked
+```
+
+*(Optionally run `cargo audit` if installed and check `./scripts/package.sh` when changing code or packaging.)*
+
+## Privacy & Redaction Rules
+
+- Export diagnostics with `omendeck-linux doctor --json` (redaction is enabled by default; `--unredacted` is opt-in and must never be posted publicly).
+- Always inspect JSON reports and screenshots manually before attaching them to a public issue or PR.
+- Preserve license cleanliness: this project is MIT-licensed — do **not** copy GPL-2.0 / GPL-3.0 code from third-party HP OMEN Linux projects.
+
+## Attribution
+
+We do not list external testers' names or GitHub usernames in contributor records until their preferred attribution is explicitly confirmed.

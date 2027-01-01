@@ -90,6 +90,9 @@ omendeck-linux profile get
 
 ## Documentation
 
+- [Hardware Compatibility Matrix](docs/HARDWARE_COMPATIBILITY_MATRIX.md)
+- [Hardware Validation Protocol](docs/HARDWARE_VALIDATION_PROTOCOL.md)
+- [Hardware Report Template](docs/HARDWARE_REPORT_TEMPLATE.md)
 - [Beta Testing Guide](docs/BETA_TESTING.md)
 - [Hardware Support & `8C78` Matrix](docs/HARDWARE_SUPPORT.md)
 - [Physical `8C78` Validation Plan](docs/HARDWARE_VALIDATION_8C78.md)

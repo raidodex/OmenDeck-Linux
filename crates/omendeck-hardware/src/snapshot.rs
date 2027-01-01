@@ -94,6 +94,11 @@ impl SnapshotCollector {
             notes.push(msg);
         }
 
+        let is_8c78 = matches!(
+            board_classification,
+            BoardClassification::Omen8c78UnresolvedFan | BoardClassification::Omen8c78RpmObserved
+        );
+
         // Identity
         let id_present = identity.board_name.is_some() || identity.os_pretty_name.is_some();
         let id_status = if id_present {
@@ -216,7 +221,13 @@ impl SnapshotCollector {
                 CapabilityStatus::Unavailable
             },
             "/sys/devices/platform/hp-wmi/battery_charge_mode",
-            "Not exposed by mainline hp_wmi on 8C78; out-of-tree writes are disabled in v0.1.",
+            if hp.charge_limit_path_present {
+                "Interface detected, but battery charge-limit writes remain disabled by safety policy in v0.1."
+            } else if is_8c78 {
+                "Not exposed by mainline hp_wmi on observed 8C78 snapshot; out-of-tree writes are disabled in v0.1."
+            } else {
+                "Battery charge-limit interface not detected on this host; out-of-tree writes are disabled in v0.1."
+            },
         ));
 
         // hwmon
@@ -282,8 +293,10 @@ impl SnapshotCollector {
                 CapabilityStatus::Unavailable
             },
             "/dev/ohman-wmi (stat only)",
-            if hp.ohman_wmi_device_present {
+            if hp.ohman_wmi_device_present && is_8c78 {
                 "Detected /dev/ohman-wmi via stat only (never opened or called). OHMAN lists 8C78 without a verified checkmark; single owner reported >4,800 RPM EC override externally."
+            } else if hp.ohman_wmi_device_present {
+                "Detected /dev/ohman-wmi via stat only (never opened or called). Third-party kernel module may be active alongside hp_wmi."
             } else {
                 "/dev/ohman-wmi not detected on this host. Never accessed by OmenDeck Linux v0.1."
             },
@@ -361,14 +374,25 @@ impl SnapshotCollector {
             .iter()
             .all(|r| matches!(r, FanReading::UnverifiedZero | FanReading::Unavailable))
         {
-            notes.push(
-                "Fan RPM attributes returned raw 0. Classified as UnverifiedZero (NOT confirmed stopped). Upstream commit fb146a38cb11 conflicts with the 8C78 owner report; root cause is unresolved."
-                    .to_string(),
-            );
-            (
-                CapabilityStatus::ObservedUnresolved,
-                "Raw 0 RPM observed; owner reports HP firmware blocks EC fan reads (diverges from upstream fb146a38cb11). Not shown as stopped.",
-            )
+            if is_8c78 {
+                notes.push(
+                    "Fan RPM attributes returned raw 0. Classified as UnverifiedZero (NOT confirmed stopped). Upstream commit fb146a38cb11 conflicts with the 8C78 owner report; root cause is unresolved."
+                        .to_string(),
+                );
+                (
+                    CapabilityStatus::ObservedUnresolved,
+                    "Raw 0 RPM observed; owner reports HP firmware blocks EC fan reads (diverges from upstream fb146a38cb11). Not shown as stopped.",
+                )
+            } else {
+                notes.push(
+                    "Fan RPM attributes returned raw 0. Classified as UnverifiedZero (NOT confirmed stopped without hardware verification)."
+                        .to_string(),
+                );
+                (
+                    CapabilityStatus::ObservedUnresolved,
+                    "Raw 0 RPM observed; not confirmed stopped without hardware verification.",
+                )
+            }
         } else if positive_hp_fan_rpm && hp.ohman_wmi_device_present {
             (
                 CapabilityStatus::ReadOnly,
@@ -421,7 +445,13 @@ impl SnapshotCollector {
                 CapabilityStatus::Unavailable
             },
             "/sys/class/leds/hp::*",
-            "No confirmed keyboard RGB interface on mainline hp_wmi for 8C78.",
+            if hp.rgb_led_paths_present {
+                "Detected /sys/class/leds/hp::* path (read-only; RGB writes are not enabled in v0.1)."
+            } else if is_8c78 {
+                "No confirmed keyboard RGB interface on mainline hp_wmi for observed 8C78 snapshot."
+            } else {
+                "No /sys/class/leds/hp::* keyboard RGB interface detected on this host."
+            },
         ));
         capabilities.insert(CapabilityEntry::new(
             CapabilityId::GpuMuxSwitch,
@@ -431,7 +461,11 @@ impl SnapshotCollector {
                 CapabilityStatus::Unavailable
             },
             "/sys/devices/platform/hp-wmi/gpu_mux_mode",
-            "GPU MUX switching requires out-of-tree/unverified firmware support; disabled in v0.1.",
+            if hp.gpu_mux_path_present {
+                "GPU MUX interface detected, but switching remains disabled by safety policy in v0.1."
+            } else {
+                "GPU MUX switching interface not detected; disabled in v0.1."
+            },
         ));
         capabilities.insert(CapabilityEntry::new(
             CapabilityId::RawEcAccess,
