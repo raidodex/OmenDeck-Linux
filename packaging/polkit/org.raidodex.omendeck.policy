@@ -5,9 +5,9 @@
 <policyconfig>
   <vendor>Raido Dex</vendor>
   <vendor_url>https://omendeck.vercel.app</vendor_url>
-  <action id="org.raidodex.omendeck.set-platform-profile">
-    <description>Change the system platform profile via OmenDeck Linux</description>
-    <message>Authentication is required to change the HP platform profile.</message>
+  <action id="org.raidodex.omendeck.control-hardware">
+    <description>Control HP OMEN 8C78 platform profile or fan mode (Auto / Full Speed)</description>
+    <message>Authentication is required to change the HP OMEN 8C78 platform profile or fan mode (Auto / Full Speed).</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

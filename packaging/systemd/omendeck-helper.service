@@ -1,5 +1,5 @@
 [Unit]
-Description=OmenDeck Linux optional allowlisted helper template (disabled by default in v0.1)
+Description=OmenDeck Linux optional allowlisted helper template (disabled; active path uses pkexec on demand)
 After=local-fs.target
 
 [Service]
@@ -10,7 +10,7 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateNetwork=yes
-# Required only when writing /sys/class/platform-profile; disabled unit is not auto-started.
+# Required only for allowlisted platform-profile and hp hwmon pwm1_enable writes.
 ProtectKernelTunables=no
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
@@ -21,8 +21,8 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 CapabilityBoundingSet=
-ReadWritePaths=-/sys/class/platform-profile -/sys/firmware/acpi/platform_profile
+ReadWritePaths=-/sys/class/platform-profile -/sys/firmware/acpi/platform_profile -/sys/class/hwmon -/sys/devices/platform/hp-wmi
 
 [Install]
-# Not enabled automatically by package install scripts.
+# Never enabled automatically by package install scripts.
 WantedBy=multi-user.target

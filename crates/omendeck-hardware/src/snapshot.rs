@@ -1,6 +1,7 @@
 //! Aggregated hardware snapshot and capability registry builder.
 
 use crate::battery::discover_batteries_detailed;
+use crate::conflicts::detect_controller_conflicts;
 use crate::cpu_mem::{read_cpu_info, read_memory_info, CpuStatSample};
 use crate::gpu::query_nvidia_gpu;
 use crate::hp_wmi::probe_hp_wmi;
@@ -10,9 +11,10 @@ use crate::platform::discover_platform_profiles_detailed;
 use crate::runner::{CommandRunner, SystemCommandRunner};
 use crate::sysfs::{FsRoot, SafeSysfs};
 use omendeck_core::{
-    BatteryInfo, BoardClassification, CapabilityEntry, CapabilityId, CapabilityRegistry,
-    CapabilityStatus, CpuInfo, CycleCountStatus, FanReading, GpuInfo, HwmonSensor, MemoryInfo,
-    PlatformProfileInfo, SystemIdentity,
+    is_confirmed_8c78_identity, BatteryInfo, BoardClassification, CapabilityEntry, CapabilityId,
+    CapabilityRegistry, CapabilityStatus, ControllerAudit, ControllerConflictStatus, CpuInfo,
+    CycleCountStatus, FanReading, GpuInfo, HwmonSensor, MemoryInfo, PlatformProfileInfo,
+    PlatformProfileOption, SystemIdentity,
 };
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -32,6 +34,18 @@ pub struct HardwareSnapshot {
     pub pwm1_enable_raw: Option<String>,
     pub hp_wmi_loaded: bool,
     pub ohman_wmi_device_present: bool,
+    #[serde(default)]
+    pub hp_hwmon_dir: Option<String>,
+    #[serde(default)]
+    pub profile_control_eligible: bool,
+    #[serde(default)]
+    pub profile_control_reason: String,
+    #[serde(default)]
+    pub fan_control_eligible: bool,
+    #[serde(default)]
+    pub fan_control_reason: String,
+    #[serde(default)]
+    pub controller_audit: ControllerAudit,
     pub capabilities: CapabilityRegistry,
     pub notes: Vec<String>,
 }
@@ -84,6 +98,7 @@ impl SnapshotCollector {
         let mut batteries = battery_scan.batteries;
         let gpu = query_nvidia_gpu(runner);
         let hp = probe_hp_wmi(&self.sysfs);
+        let controller_audit = detect_controller_conflicts(&self.sysfs, runner);
 
         let mut capabilities = CapabilityRegistry::new();
         let mut notes = Vec::new();
@@ -94,10 +109,113 @@ impl SnapshotCollector {
             notes.push(msg);
         }
 
-        let is_8c78 = matches!(
-            board_classification,
-            BoardClassification::Omen8c78UnresolvedFan | BoardClassification::Omen8c78RpmObserved
+        let is_8c78 = is_confirmed_8c78_identity(
+            identity.sys_vendor.as_deref(),
+            identity.board_name.as_deref(),
         );
+
+        // Select preferred hp-wmi class provider when present.
+        let preferred_profile = platform_profiles
+            .iter()
+            .find(|p| {
+                !p.deprecated_interface
+                    && p.provider_name
+                        .as_deref()
+                        .is_some_and(|n| n.eq_ignore_ascii_case("hp-wmi"))
+            })
+            .or_else(|| platform_profiles.iter().find(|p| !p.deprecated_interface))
+            .or_else(|| platform_profiles.first());
+
+        let (profile_control_eligible, profile_control_reason) = if !is_8c78 {
+            (
+                false,
+                "Platform profile writes are restricted to HP OMEN 8C78 during initial hardware-control validation."
+                    .to_string(),
+            )
+        } else if let Some(prof) = preferred_profile {
+            let has_supported_choice = prof
+                .choices
+                .iter()
+                .any(|c| PlatformProfileOption::from_kernel_str(c).is_some());
+            if has_supported_choice {
+                (
+                    true,
+                    format!(
+                        "HP OMEN 8C78 profile switching enabled via omendeck-privileged-helper + Polkit ({}); pending owner physical validation.",
+                        prof.source_path
+                    ),
+                )
+            } else {
+                (
+                    false,
+                    "Platform profile provider did not advertise any supported choices (low-power, balanced, performance)."
+                        .to_string(),
+                )
+            }
+        } else {
+            (
+                false,
+                "No platform-profile interface detected on this host.".to_string(),
+            )
+        };
+
+        // Strict fan mode control gate (Auto=2, Full Speed=0) per upstream 8C78 patch fb146a38cb11.
+        let hp_fan1_positive = hwmon.sensors.iter().any(|s| {
+            s.device_name.eq_ignore_ascii_case("hp")
+                && s.attribute == "fan1_input"
+                && matches!(s.fan_reading, Some(FanReading::Rpm(_)))
+        });
+        let hp_fan2_positive = hwmon.sensors.iter().any(|s| {
+            s.device_name.eq_ignore_ascii_case("hp")
+                && s.attribute == "fan2_input"
+                && matches!(s.fan_reading, Some(FanReading::Rpm(_)))
+        });
+        let fan_conflict_status = controller_audit.fan_status();
+        let (fan_control_eligible, fan_control_reason) = if !is_8c78 {
+            (
+                false,
+                "Fan mode controls (Auto / Full Speed) are restricted to HP OMEN 8C78 during initial hardware-control validation."
+                    .to_string(),
+            )
+        } else if hwmon.hp_hwmon_dir.is_none() {
+            (false, "No hwmon device named 'hp' detected.".to_string())
+        } else if !hp_fan1_positive || !hp_fan2_positive {
+            (
+                false,
+                "Requires both hp/fan1_input and hp/fan2_input to report plausible positive RPM before enabling Auto / Full Speed controls."
+                    .to_string(),
+            )
+        } else if hwmon.pwm1_enable_raw.is_none() {
+            (
+                false,
+                "hp/pwm1_enable attribute is missing or unreadable.".to_string(),
+            )
+        } else if fan_conflict_status == ControllerConflictStatus::ActiveFanConflict {
+            let names: Vec<&str> = controller_audit
+                .active_fan_controllers()
+                .iter()
+                .map(|c| c.name.as_str())
+                .collect();
+            (
+                false,
+                format!(
+                    "Blocked: active conflicting fan controller detected ({}). Only one fan controller should manage this laptop at a time.",
+                    names.join(", ")
+                ),
+            )
+        } else if fan_conflict_status == ControllerConflictStatus::UncertainPresence {
+            (
+                true,
+                "HP OMEN 8C78 Auto (2) / Full Speed (0) available via helper + Polkit after acknowledging uncertain external controller presence; pending owner physical validation."
+                    .to_string(),
+            )
+        } else {
+            (
+                true,
+                "HP OMEN 8C78 Auto (2) / Full Speed (0) enabled via omendeck-privileged-helper + Polkit (shared pwm1_enable; pending owner physical validation)."
+                    .to_string(),
+            )
+        };
 
         let mut has_zero_unconfirmed_cycles = false;
         for bat in &mut batteries {
@@ -329,7 +447,7 @@ impl SnapshotCollector {
         ));
 
         // Platform profile
-        if let Some(primary) = platform_profiles.first() {
+        if let Some(primary) = preferred_profile {
             if primary.deprecated_interface {
                 notes.push(
                     "Using deprecated legacy /sys/firmware/acpi/platform_profile fallback (class device absent; kernel removal intended after 2028 LTS)."
@@ -348,9 +466,13 @@ impl SnapshotCollector {
             ));
             capabilities.insert(CapabilityEntry::new(
                 CapabilityId::PlatformProfileWrite,
-                CapabilityStatus::DisabledBySafety,
+                if profile_control_eligible {
+                    CapabilityStatus::SupportedUnverified
+                } else {
+                    CapabilityStatus::DisabledBySafety
+                },
                 &primary.source_path,
-                "Helper & Polkit allowlist exist, but live writes remain disabled until explicit write validation.",
+                &profile_control_reason,
             ));
         } else if !platform_scan.permission_denied.is_empty() {
             capabilities.insert(CapabilityEntry::new(
@@ -436,11 +558,23 @@ impl SnapshotCollector {
             "/sys/class/hwmon/*/fan*_input",
             fan_reason,
         ));
+        let fan_write_status = if fan_control_eligible {
+            CapabilityStatus::SupportedUnverified
+        } else if !is_8c78 || fan_conflict_status == ControllerConflictStatus::ActiveFanConflict {
+            CapabilityStatus::DisabledBySafety
+        } else if hwmon.hp_hwmon_dir.is_none() || hwmon.pwm1_enable_raw.is_none() {
+            CapabilityStatus::Unavailable
+        } else {
+            CapabilityStatus::ObservedUnresolved
+        };
         capabilities.insert(CapabilityEntry::new(
             CapabilityId::FanControlWrite,
-            CapabilityStatus::DisabledBySafety,
-            "/sys/class/hwmon/*/pwm1_enable",
-            "Automatic fan overrides and custom curves remain disabled in v0.1; positive RPM readback does not authorize fan writes.",
+            fan_write_status,
+            hwmon
+                .pwm1_enable_source
+                .as_deref()
+                .unwrap_or("/sys/class/hwmon/*/pwm1_enable"),
+            &fan_control_reason,
         ));
         capabilities.insert(CapabilityEntry::new(
             CapabilityId::PwmModeRead,
@@ -513,6 +647,12 @@ impl SnapshotCollector {
             pwm1_enable_raw: hwmon.pwm1_enable_raw,
             hp_wmi_loaded: hp.hp_wmi_loaded,
             ohman_wmi_device_present: hp.ohman_wmi_device_present,
+            hp_hwmon_dir: hwmon.hp_hwmon_dir,
+            profile_control_eligible,
+            profile_control_reason,
+            fan_control_eligible,
+            fan_control_reason,
+            controller_audit,
             capabilities,
             notes,
         }

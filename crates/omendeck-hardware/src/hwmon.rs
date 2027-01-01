@@ -9,6 +9,7 @@ use omendeck_core::{
 pub struct HwmonScan {
     pub sensors: Vec<HwmonSensor>,
     pub has_hp_hwmon: bool,
+    pub hp_hwmon_dir: Option<String>,
     pub cpu_package_temp_c: Option<f64>,
     pub pwm1_enable_raw: Option<String>,
     pub pwm1_enable_source: Option<String>,
@@ -46,6 +47,9 @@ pub fn scan_hwmon(sysfs: &SafeSysfs, classification: &BoardClassification) -> Hw
         };
         if name.eq_ignore_ascii_case("hp") {
             scan.has_hp_hwmon = true;
+            if scan.hp_hwmon_dir.is_none() {
+                scan.hp_hwmon_dir = Some(dir.clone());
+            }
         }
         let attrs = match sysfs.read_dir_names(&base) {
             Ok(a) => a,

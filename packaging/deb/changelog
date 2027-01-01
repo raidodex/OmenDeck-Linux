@@ -1,3 +1,28 @@
+omendeck-linux (0.2.0) noble; urgency=medium
+
+  * Candidate release (branch feat/8c78-hardware-controls — pending physical
+    owner validation before merge/release):
+  * Implement strictly gated HP OMEN 8C78 platform-profile switching
+    (Eco / low-power, Balanced, Performance) via dynamically discovered
+    hp-wmi /sys/class/platform-profile/* provider, omendeck-privileged-helper,
+    and Polkit (auth_admin_keep) with concurrent-change check and readback.
+  * Implement strictly gated shared HP OMEN 8C78 fan modes (Auto -> 2,
+    Full Speed -> 0) via dynamically discovered hp hwmon pwm1_enable after
+    verifying board=8C78, fan1_input>0, fan2_input>0, and pwm1_enable.
+    Manual mode (1), pwm1 writes, custom curves, and per-fan control remain
+    excluded.
+  * Add read-only external controller conflict detection (ohman-helper,
+    fancontrol, nbfc, CoolerControl, omen-space-daemon, victus-hub, omenctl,
+    power-profiles-daemon, tuned, plus stat-only /dev/ohman-wmi); blocks fan
+    writes on active conflicts and requires explicit acknowledgement on
+    uncertain presence. Never accesses /dev/ohman-wmi or stops other apps.
+  * Redesign GTK4/Libadwaita dark dashboard with Raido Dex branding,
+    2x3 Overview KPI cards, real Performance and Cooling controls, Full
+    Speed confirmation dialog, controller conflict banners, and explicit
+    excluded-feature documentation. Zero automatic writes on startup.
+
+ -- Raido Dex <raido.dex@gmail.com>  Fri, 01 Jan 2027 12:30:00 +0000
+
 omendeck-linux (0.1.3) noble; urgency=medium
 
   * Preserve raw sysfs `cycle_count` while displaying `0` honestly as

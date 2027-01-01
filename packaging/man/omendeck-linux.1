@@ -1,4 +1,4 @@
-.TH OMENDECK-LINUX 1 "January 2027" "OmenDeck Linux 0.1.3" "User Commands"
+.TH OMENDECK-LINUX 1 "January 2027" "OmenDeck Linux 0.2.0" "User Commands"
 .SH NAME
 omendeck-linux \- read-only-first HP OMEN hardware diagnostics CLI
 .SH SYNOPSIS
@@ -21,11 +21,20 @@ Display a concise board, module, and platform-profile summary.
 .B capabilities [--json] [--sysfs-root PATH]
 Display the explicit 10-state capability matrix.
 .TP
+.B conflicts [--json] [--sysfs-root PATH]
+Inspect external fan controllers and profile managers (read-only).
+.TP
 .B profile get [--sysfs-root PATH]
 Read the current platform profile and advertised choices.
 .TP
 .B profile set VALUE
-Refused by safety policy in v0.1 until physical validation is completed.
+Switch platform profile on confirmed HP OMEN 8C78 via Polkit (eco, balanced, performance).
+.TP
+.B fan get [--sysfs-root PATH]
+Display both fan RPM readings and current pwm1_enable state.
+.TP
+.B fan set MODE [--acknowledge-uncertain-controller]
+Switch HP OMEN 8C78 shared fan mode via Polkit (auto or full-speed only; manual mode 1 disallowed).
 .SH SEE ALSO
 .BR omendeck-linux-gui (1)
 .SH AUTHOR

@@ -25,8 +25,20 @@ pub enum OmenDeckError {
     #[error("invalid helper request: {0}")]
     InvalidRequest(String),
 
-    #[error("operation disabled by v0.1 safety policy: {0}")]
+    #[error("operation disabled by safety policy: {0}")]
     DisabledBySafety(String),
+
+    #[error("hardware control is restricted to HP OMEN 8C78: {0}")]
+    UnsupportedBoard(String),
+
+    #[error("conflicting external controller detected: {0}")]
+    ControllerConflict(String),
+
+    #[error("explicit user acknowledgement required: {0}")]
+    AcknowledgementRequired(String),
+
+    #[error("concurrent hardware state change detected: {0}")]
+    ConcurrentChange(String),
 
     #[error("i/o error: {0}")]
     Io(#[from] std::io::Error),

@@ -70,7 +70,7 @@ fn build_ui(app: &adw::Application) {
     let title = Label::new(Some("OMENDECK"));
     title.set_xalign(0.0);
     title.add_css_class("od-brand-title");
-    let sub = Label::new(Some("Linux v0.1 • Raido Dex"));
+    let sub = Label::new(Some("Linux v0.2 • Raido Dex"));
     sub.set_xalign(0.0);
     sub.add_css_class("od-brand-sub");
     brand.append(&title);
@@ -102,14 +102,6 @@ fn build_ui(app: &adw::Application) {
     content_col.append(&stack);
 
     let worker = Rc::new(TelemetryWorker::spawn(Duration::from_millis(poll_ms)));
-    let views = Rc::new(UiViews::build(
-        &stack,
-        &toast_overlay,
-        &settings,
-        settings_path,
-        Rc::clone(&worker),
-    ));
-
     let stack_ref = stack.clone();
     nav_list.connect_row_selected(move |_, row| {
         if let Some(r) = row {
@@ -130,10 +122,19 @@ fn build_ui(app: &adw::Application) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("OmenDeck Linux")
-        .default_width(1040)
-        .default_height(680)
+        .default_width(1100)
+        .default_height(740)
         .content(&toast_overlay)
         .build();
+
+    let views = Rc::new(UiViews::build(
+        &stack,
+        &toast_overlay,
+        &window,
+        &settings,
+        settings_path,
+        Rc::clone(&worker),
+    ));
 
     // Ctrl+1..8 keyboard navigation across all eight sections; Ctrl+Q closes cleanly.
     let key_ctrl = EventControllerKey::new();
@@ -187,6 +188,9 @@ fn build_ui(app: &adw::Application) {
         }
         while let Ok(snapshot) = worker_poll.receiver.try_recv() {
             views_ref.update(&snapshot);
+        }
+        while let Ok(resp) = worker_poll.control_results.try_recv() {
+            views_ref.handle_control_response(&resp);
         }
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)

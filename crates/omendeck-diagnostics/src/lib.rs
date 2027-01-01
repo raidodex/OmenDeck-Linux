@@ -135,6 +135,19 @@ impl DiagnosticReport {
             }
         }
 
+        if !s.controller_audit.controllers.is_empty() {
+            out.push_str(&format!(
+                "\nExternal controllers (fan status: {:?}):\n",
+                s.controller_audit.fan_status()
+            ));
+            for c in &s.controller_audit.controllers {
+                out.push_str(&format!(
+                    "  - {} ({:?}, {:?}) via {}: {}\n",
+                    c.name, c.kind, c.state, c.source, c.detail
+                ));
+            }
+        }
+
         out.push_str("\nCapabilities:\n");
         format_capabilities(&s.capabilities, &mut out);
 
