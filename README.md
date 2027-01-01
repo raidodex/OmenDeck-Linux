@@ -46,13 +46,13 @@ Launch **OmenDeck Linux** from your application menu or run `omendeck-linux-gui`
 1. **Overview** — OS/kernel, board classification, CPU/memory summary, real-sample CPU sparkline
 2. **Performance** — Active platform profile and advertised choices (read-only)
 3. **Cooling** — Dynamic `hwmon` fan and raw `pwm1_enable` inspection with explicit `UnverifiedZero` handling
-4. **Battery** — Dynamic `/sys/class/power_supply/*` telemetry and health calculation
+4. **Battery** — Dynamic `/sys/class/power_supply/*` telemetry and estimated health calculation
 5. **GPU** — Read-only `nvidia-smi` identity, P-state, and live metrics when actually reported
 6. **Hardware** — DMI identity, `hp_wmi` status, temperature sensors, and stat-only `/dev/ohman-wmi` notice
 7. **Diagnostics** — Full capability matrix and one-click redacted JSON export
 8. **Settings** — Persisted polling interval, chart history capacity, and default redaction toggle (`~/.config/omendeck-linux/settings.json`)
 
-## Initial Hardware Reference: Board `8C78` (Single Physical Snapshot)
+## Initial Hardware Reference: Board `8C78` (Two Physical Snapshots, One Machine)
 
 | Field | Observed Value |
 | --- | --- |
@@ -62,17 +62,19 @@ Launch **OmenDeck Linux** from your application menu or run `omendeck-linux-gui`
 | `hp_wmi` / `platform_profile` | Loaded; class interface `performance` (`low-power`, `balanced`, `performance`), **read-only** |
 | `hwmon` (`hp`) | `fan1_input = 2500`, `fan2_input = 2500` (read-only), `pwm1_enable = 2` (raw, unresolved) |
 | Battery (`BAT1`) | `Full`, `100%`, `68.6 / 83.0 Wh` (est. health `~82.65%`), `cycle_count = 0` (sysfs) |
-| Third-party caveat | `/dev/ohman-wmi` was present (stat-only, never opened); `hp_wmi`-only readback is not isolated |
+| Third-party caveat | `/dev/ohman-wmi` was present in both snapshots (stat-only, never opened); `hp_wmi`-only readback is not isolated |
 | Classification (`main`) | `omen8c78_rpm_observed` when positive `hp` RPM is seen; `omen8c78_unresolved_fan` on raw `0` |
 
-Do not generalize this single snapshot to every `8C78` unit or BIOS revision. **Fan RPM readback being observed does not verify or enable fan control, custom fan curves, or `pwm1_enable` interpretation.** Raw `0` readings on `8C78` remain classified as **`UnverifiedZero`** (never confirmed stopped). See [docs/HARDWARE_SUPPORT.md](docs/HARDWARE_SUPPORT.md) and [docs/HARDWARE_VALIDATION_8C78.md](docs/HARDWARE_VALIDATION_8C78.md).
+Do not generalize these two snapshots from one machine to every `8C78` unit or BIOS revision. **Fan RPM readback being observed does not verify or enable fan control, custom fan curves, or `pwm1_enable` interpretation.** Raw `0` readings on `8C78` remain classified as **`UnverifiedZero`** (never confirmed stopped). See [docs/HARDWARE_SUPPORT.md](docs/HARDWARE_SUPPORT.md) and [docs/HARDWARE_VALIDATION_8C78.md](docs/HARDWARE_VALIDATION_8C78.md).
 
 ## CLI Diagnostics
 
+Redaction is enabled by default in `omendeck-linux doctor` (`--redact` remains accepted for compatibility; `--unredacted` opts out explicitly).
+
 ```bash
 omendeck-linux status
-omendeck-linux doctor --redact
-omendeck-linux doctor --json --redact > omendeck-report.json
+omendeck-linux doctor
+omendeck-linux doctor --json > omendeck-report.json
 omendeck-linux capabilities
 omendeck-linux profile get
 ```

@@ -13,7 +13,7 @@
 - **Zero raw EC / WMI mailbox writes:** Initial release performs **zero** embedded-controller writes, **zero** undocumented WMI calls, and **zero** automatic fan overrides on startup or probing.
 - **Explicit allowlist privileged helper (`omendeck-privileged-helper`):** Ships as an optional, separate binary guarded by Polkit (`auth_admin_keep`, `allow_any=no`, `allow_inactive=no`) and a hardened systemd unit (`NoNewPrivileges=yes`, `ProtectSystem=strict`, `PrivateNetwork=yes`). It accepts only typed allowlisted operations (currently `set-platform-profile` validated against dynamically advertised choices), rejects path traversal, rejects symlink escapes (`O_NOFOLLOW` on Unix), bounds all input sizes, logs actions, and never executes shell commands.
 - **Forbid `unsafe` Rust:** Workspace lint forbids `unsafe_code` across crates.
-- **Redacted diagnostics:** `omendeck-linux doctor --redact` strips serial numbers, UUIDs, usernames, hostnames, MAC addresses, and machine IDs by default.
+- **Redacted diagnostics:** `omendeck-linux doctor` redacts serial numbers, UUIDs, `/home/<user>` segments, and standalone MAC tokens by default (`--redact` remains accepted; `--unredacted` opts out explicitly). Hostnames and machine IDs are not read or exported. Always inspect exported JSON manually before sharing publicly.
 
 ## Reporting a Vulnerability
 
