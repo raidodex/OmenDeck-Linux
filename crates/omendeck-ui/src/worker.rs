@@ -98,11 +98,6 @@ impl TelemetryWorker {
         self.control_tx.send(req).is_ok()
     }
 
-    /// Requests an immediate read-only hardware refresh on the telemetry thread.
-    pub fn request_refresh(&self) {
-        self.refresh_now.store(true, Ordering::Relaxed);
-    }
-
     pub fn set_poll_interval_ms(&self, ms: u64) {
         self.interval_ms
             .store(ms.clamp(500, 30_000), Ordering::Relaxed);

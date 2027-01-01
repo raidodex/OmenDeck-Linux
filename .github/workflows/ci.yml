@@ -149,6 +149,7 @@ jobs:
               sleep 0.35
               kill -0 "$APP_PID" || { echo "error: GUI crashed switching to view $n"; exit 1; }
               case "$n" in
+                2) scrot -o gui-smoke/02-performance.png ;;
                 3) scrot -o gui-smoke/03-cooling.png ;;
                 7) scrot -o gui-smoke/07-diagnostics.png ;;
                 8) scrot -o gui-smoke/08-settings.png ;;
