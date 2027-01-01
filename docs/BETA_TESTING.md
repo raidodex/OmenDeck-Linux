@@ -6,7 +6,7 @@ Thank you for helping validate **OmenDeck Linux**! This guide is written for Ubu
 > **`v0.1.1-beta.1` is a read-only-first release candidate** incorporating the findings from the first physical HP OMEN `8C78` (BIOS `F.20`) diagnostic report. Fan control, custom fan curves, platform-profile writes, and raw EC access remain intentionally **disabled**. The app never modifies firmware, BIOS, EC registers, kernel modules, or `/sys` permissions.
 
 > [!IMPORTANT]
-> **Distribution status:** `v0.1.1-beta.1` has **not yet been published** as a GitHub Release. Use the `omendeck-linux_0.1.1_amd64.deb` and `SHA256SUMS.txt` files provided directly from the verified Ubuntu 24.04 CI artifact (or wait until the release is published). The existing public `v0.1.0-beta.1` release remains unchanged.
+> **Download:** Get `omendeck-linux_0.1.1_amd64.deb` and `SHA256SUMS.txt` directly from the [v0.1.1-beta.1 GitHub Pre-release](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.1-beta.1). The previous `v0.1.0-beta.1` release remains available unchanged.
 
 ## 1. System Requirements
 
@@ -15,12 +15,12 @@ Thank you for helping validate **OmenDeck Linux**! This guide is written for Ubu
 - **Desktop libraries:** Standard Ubuntu 24.04 GTK4 (`libgtk-4-1`) and Libadwaita (`libadwaita-1-0`) — `apt` resolves runtime dependencies automatically.
 - **Optional:** `nvidia-smi` (from the NVIDIA proprietary driver) for read-only NVIDIA GPU inspection.
 
-## 2. Verify Checksum Before Installing
-
-Place `omendeck-linux_0.1.1_amd64.deb` and `SHA256SUMS.txt` in a clean folder and verify:
+## 2. Download & Verify Checksum Before Installing
 
 ```bash
 mkdir -p ~/omendeck-beta && cd ~/omendeck-beta
+curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.1-beta.1/omendeck-linux_0.1.1_amd64.deb
+curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.1-beta.1/SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt
 ```
 

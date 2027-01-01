@@ -1,6 +1,6 @@
 # OmenDeck Linux `v0.1.1-beta.1` — Release Notes (Candidate, Pre-Release)
 
-> **Status:** Release candidate prepared from verified hardware-validation commit `e0d6bfabf507e2546f136d4a78772cbe8e1b4c87` (package version `0.1.1`, Ubuntu 24.04 LTS `amd64`). **Not yet tagged or published to GitHub Releases.** The existing `v0.1.0-beta.1` release remains unchanged.
+> **Status:** Published as a GitHub **Pre-release** at [v0.1.1-beta.1](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.1-beta.1), built from verified commit `e22ea38d07e7a6ed49323e2b6158dffb0f0de92b` (hardware-validation baseline `e0d6bfabf507e2546f136d4a78772cbe8e1b4c87`, package version `0.1.1`, Ubuntu 24.04 LTS `amd64`). The existing `v0.1.0-beta.1` release remains unchanged.
 
 ## Summary
 

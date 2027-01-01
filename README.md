@@ -3,35 +3,36 @@
 A lightweight, read-only-first hardware monitoring and diagnostics utility for supported **HP OMEN and Victus** laptops on Linux, built by **Raido Dex** in **Rust** with **GTK4** and **Libadwaita**.
 
 > [!IMPORTANT]
-> **Early Beta (`v0.1.0-beta.1`):** This initial beta prioritizes safe, read-only hardware discovery and honest reporting. **Fan-control writes, custom fan curves, platform-profile writes, and raw EC access are disabled.** Missing or unresolved telemetry is reported explicitly rather than displayed as `0`. Physical hardware compatibility and Wayland rendering have **not** yet been fully verified.
+> **Early Beta (`v0.1.1-beta.1`):** This read-only-first beta incorporates findings from the first physical HP OMEN `8C78` (`BIOS F.20`) diagnostic report. **Fan-control writes, custom fan curves, platform-profile writes, and raw EC access remain disabled.** Missing or unresolved telemetry is reported explicitly rather than displayed as `0`.
 
-## Download Beta (`v0.1.0-beta.1`)
+## Download Beta (`v0.1.1-beta.1`)
 
 - **Target platform:** Ubuntu 24.04 LTS (`amd64` / `x86_64`)
-- **Format:** Debian package (`.deb`), ~639 KB (no compilation or Rust toolchain required)
-- **Release page:** [OmenDeck Linux v0.1.0-beta.1 (Pre-release)](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.0-beta.1)
-- **Direct package download:** [omendeck-linux_0.1.0_amd64.deb](https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.0-beta.1/omendeck-linux_0.1.0_amd64.deb)
-- **Checksums:** [SHA256SUMS.txt](https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.0-beta.1/SHA256SUMS.txt)
+- **Format:** Debian package (`.deb`), `640,560` bytes (no compilation or Rust toolchain required)
+- **Release page:** [OmenDeck Linux v0.1.1-beta.1 (Pre-release)](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.1-beta.1)
+- **Direct package download:** [omendeck-linux_0.1.1_amd64.deb](https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.1-beta.1/omendeck-linux_0.1.1_amd64.deb)
+- **Checksums:** [SHA256SUMS.txt](https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.1-beta.1/SHA256SUMS.txt)
+- **Previous beta (preserved):** [v0.1.0-beta.1](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.0-beta.1)
 
 Quick install and verification on Ubuntu 24.04 LTS:
 
 ```bash
-curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.0-beta.1/omendeck-linux_0.1.0_amd64.deb
-curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.0-beta.1/SHA256SUMS.txt
+curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.1-beta.1/omendeck-linux_0.1.1_amd64.deb
+curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.1-beta.1/SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt
-sudo apt install ./omendeck-linux_0.1.0_amd64.deb
+sudo apt install ./omendeck-linux_0.1.1_amd64.deb
 ```
 
 Launch **OmenDeck Linux** from your application menu or run `omendeck-linux-gui` (do **not** run as root). Full step-by-step testing and uninstall instructions are in [docs/BETA_TESTING.md](docs/BETA_TESTING.md).
 
 ## Beta Status & Verification
 
-- **Verified in Ubuntu 24.04.5 LTS CI:** All 6 Rust crates pass formatting, debug & release builds, `--all-features` Clippy (`-D warnings`), automated unit/fixture/POSIX security tests, doc tests, RustSec `cargo audit`, `desktop-file-validate`, `appstreamcli validate`, `lintian`, automated Xvfb GUI smoke testing across all 8 views (`Ctrl+1..8`, `Ctrl+Q` clean shutdown), and disposable `apt` install/purge verification.
-- **First physical `8C78` snapshot received (`v0.1.0-beta.1`, 1 machine):** Confirmed read-only OS/DMI/BIOS (`F.20`), CPU/memory, `nvidia-smi` RTX 4060 telemetry, `BAT1` telemetry (est. health `~82.65%`, sysfs `cycle_count = 0`), `hp_wmi` + `platform-profile` class reads (`low-power`, `balanced`, `performance`), and positive `hp` `fan1_input = 2500` / `fan2_input = 2500` RPM (**with `/dev/ohman-wmi` present**, so `hp_wmi`-only readback is not isolated). Raw `pwm1_enable = 2` remains unresolved.
-- **Still unverified / disabled:** Clean-boot `hp_wmi`-only fan RPM readback (without OHMAN), sustained multi-load RPM behavior, Wayland desktop rendering, other HP OMEN / Victus models, and all hardware write controls (`DisabledBySafety`).
+- **Verified in Ubuntu 24.04.5 LTS CI:** All 6 Rust crates pass formatting, debug & release builds, `--all-features` Clippy (`-D warnings`), **26 automated tests** (including POSIX symlink, `chmod 000`, command timeout, output-cap, and `8C78` regression tests), doc tests, RustSec `cargo audit`, `desktop-file-validate`, `appstreamcli validate`, `lintian`, automated Xvfb GUI smoke testing across all 8 views (`Ctrl+1..8`, `Ctrl+Q`, `GUI exit code: 0`), and disposable `apt` install/purge verification.
+- **First physical `8C78` snapshot received (`v0.1.0-beta.1`, 1 machine):** Confirmed read-only OS/DMI/BIOS (`F.20`), CPU/memory, `nvidia-smi` RTX 4060 telemetry, `BAT1` telemetry (est. health `~82.65%`, sysfs `cycle_count = 0`), `hp_wmi` + `platform-profile` class reads (`low-power`, `balanced`, `performance`), and positive `hp` `fan1_input = 2500` / `fan2_input = 2500` RPM (**with `/dev/ohman-wmi` present**, so independent `hp_wmi`-only fan verification is **not** claimed). Raw `pwm1_enable = 2` remains unresolved.
+- **Still unverified / disabled:** Independent `hp_wmi`-only fan RPM readback (without `/dev/ohman-wmi`), sustained multi-load RPM behavior, Wayland desktop rendering, other HP OMEN / Victus models, and all hardware write controls (`DisabledBySafety`).
 
 > [!NOTE]
-> **`v0.1.1-beta.1` Release Candidate (not yet tagged or published):** Prepared from commit `e0d6bfa` (`0.1.1` package metadata) incorporating the first physical `8C78` (`BIOS F.20`) report findings: `omen8c78_rpm_observed` classification, `coretemp` `Package id 0` selection fix, uncertain unlabeled `acpitz` annotations, explicit estimated battery health, verified missing `cycle_count` (`None`) handling, clearer pending CPU sampling, and a minimal redacted regression fixture. **Caveat:** the physical snapshot came from **one machine with `/dev/ohman-wmi` present** — independent `hp_wmi`-only fan verification is **not** claimed, and all hardware write controls remain disabled. See [docs/RELEASE_NOTES_v0.1.1-beta.1.md](docs/RELEASE_NOTES_v0.1.1-beta.1.md) and [docs/BETA_TESTING.md](docs/BETA_TESTING.md). The published `v0.1.0-beta.1` release above remains unchanged.
+> **`v0.1.1-beta.1` updates:** Refines `8C78` to `omen8c78_rpm_observed` when positive `hp` fan RPM is seen, fixes `coretemp` `Package id 0` selection (over `Core 8`), flags unlabeled low `acpitz` (`< 20 C`) as uncertain, explicitly labels battery health as an estimate, verifies missing `cycle_count` maps to `None`, clarifies pending first-sample CPU usage, and adds redacted fixture `tests/fixtures/8c78-physical-positive-rpm-bios-f20.json`. See [docs/RELEASE_NOTES_v0.1.1-beta.1.md](docs/RELEASE_NOTES_v0.1.1-beta.1.md).
 
 ## Key Design Principles
 
