@@ -14,10 +14,16 @@ pub struct HwmonScan {
     pub pwm1_enable_source: Option<String>,
     pub permission_denied: Vec<String>,
     pub anomalies: Vec<String>,
+    pub quality_notes: Vec<String>,
 }
+
+/// Below this threshold, unlabeled `acpitz` readings are flagged as uncertain rather than
+/// confirmed component temperatures (raw reading is preserved).
+const UNCERTAIN_UNLABELED_ACPITZ_BELOW_C: f64 = 20.0;
 
 pub fn scan_hwmon(sysfs: &SafeSysfs, classification: &BoardClassification) -> HwmonScan {
     let mut scan = HwmonScan::default();
+    let mut cpu_temp_priority: u8 = 0;
     let dirs = match sysfs.read_dir_names("sys/class/hwmon") {
         Ok(d) => d,
         Err(OmenDeckError::PermissionDenied(p)) => {
@@ -62,11 +68,27 @@ pub fn scan_hwmon(sysfs: &SafeSysfs, classification: &BoardClassification) -> Hw
                         }
                         let label_attr = attr.replace("_input", "_label");
                         let label = sysfs.read_trimmed(&format!("{base}/{label_attr}")).ok();
-                        if scan.cpu_package_temp_c.is_none()
-                            && matches!(name.as_str(), "coretemp" | "k10temp" | "zenpower")
-                        {
-                            scan.cpu_package_temp_c = temp_c;
+                        let candidate_priority =
+                            cpu_package_temp_priority(&name, &attr, label.as_deref());
+                        if candidate_priority > cpu_temp_priority {
+                            if let Some(t) = temp_c {
+                                scan.cpu_package_temp_c = Some(t);
+                                cpu_temp_priority = candidate_priority;
+                            }
                         }
+                        let quality_note = temp_c.and_then(|t| {
+                            if is_uncertain_acpitz(&name, label.as_deref(), t) {
+                                let msg = format!(
+                                    "Uncertain unlabeled acpitz reading ({t:.1} C < {UNCERTAIN_UNLABELED_ACPITZ_BELOW_C:.0} C); not confirmed as a component temperature."
+                                );
+                                scan.quality_notes.push(format!(
+                                    "Sensor {dir}/{attr} (acpitz, {t:.1} C) is unlabeled and below {UNCERTAIN_UNLABELED_ACPITZ_BELOW_C:.0} C; marked uncertain rather than a confirmed component temperature."
+                                ));
+                                Some(msg)
+                            } else {
+                                None
+                            }
+                        });
                         scan.sensors.push(HwmonSensor {
                             device_dir: dir.clone(),
                             device_name: name.clone(),
@@ -75,6 +97,7 @@ pub fn scan_hwmon(sysfs: &SafeSysfs, classification: &BoardClassification) -> Hw
                             raw_value: raw,
                             temp_c,
                             fan_reading: None,
+                            quality_note,
                         });
                     }
                     Err(OmenDeckError::PermissionDenied(p)) => {
@@ -101,6 +124,7 @@ pub fn scan_hwmon(sysfs: &SafeSysfs, classification: &BoardClassification) -> Hw
                             raw_value: raw,
                             temp_c: None,
                             fan_reading: Some(reading),
+                            quality_note: None,
                         });
                     }
                     Err(OmenDeckError::PermissionDenied(p)) => {
@@ -122,6 +146,7 @@ pub fn scan_hwmon(sysfs: &SafeSysfs, classification: &BoardClassification) -> Hw
                             raw_value: raw,
                             temp_c: None,
                             fan_reading: None,
+                            quality_note: None,
                         });
                     }
                     Err(OmenDeckError::PermissionDenied(p)) => {
@@ -134,6 +159,34 @@ pub fn scan_hwmon(sysfs: &SafeSysfs, classification: &BoardClassification) -> Hw
     }
 
     scan
+}
+
+fn cpu_package_temp_priority(device_name: &str, attr: &str, label: Option<&str>) -> u8 {
+    if !matches!(device_name, "coretemp" | "k10temp" | "zenpower") {
+        return 0;
+    }
+    if let Some(lbl) = label {
+        let lower = lbl.trim().to_ascii_lowercase();
+        if lower == "package id 0" || lower == "tctl" || lower == "tdie" {
+            return 3;
+        }
+        if lower.starts_with("package id") {
+            return 2;
+        }
+        // Never substitute an individual core sensor (e.g., Core 8 / temp10_input) for package temp.
+        return 0;
+    }
+    if attr == "temp1_input" {
+        1
+    } else {
+        0
+    }
+}
+
+fn is_uncertain_acpitz(device_name: &str, label: Option<&str>, temp_c: f64) -> bool {
+    device_name.eq_ignore_ascii_case("acpitz")
+        && label.is_none()
+        && temp_c < UNCERTAIN_UNLABELED_ACPITZ_BELOW_C
 }
 
 fn is_temp_input(name: &str) -> bool {

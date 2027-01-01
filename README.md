@@ -26,8 +26,12 @@ Launch **OmenDeck Linux** from your application menu or run `omendeck-linux-gui`
 
 ## Beta Status & Verification
 
-- **Verified in Ubuntu 24.04.5 LTS CI:** All 6 Rust crates (`rustc 1.101.0`, `gtk4 4.14.5`, `libadwaita-1 1.5.0`) pass formatting, debug & release builds, `--all-features` Clippy (`-D warnings`), **23 automated tests** (including POSIX symlink, `chmod 000`, command timeout, and output-cap tests), doc tests, RustSec `cargo audit` (112 crates), `desktop-file-validate`, `appstreamcli validate`, `lintian` (0 errors, 0 warnings), automated Xvfb GUI smoke testing across all 8 views (`Ctrl+1..8`, `Ctrl+Q` clean shutdown), and disposable `apt` install/purge verification.
-- **Not yet verified:** Real physical HP OMEN / Victus hardware behavior (including board `8C78`) and Wayland desktop rendering. Not all HP models or Linux distributions are supported or tested.
+- **Verified in Ubuntu 24.04.5 LTS CI:** All 6 Rust crates pass formatting, debug & release builds, `--all-features` Clippy (`-D warnings`), automated unit/fixture/POSIX security tests, doc tests, RustSec `cargo audit`, `desktop-file-validate`, `appstreamcli validate`, `lintian`, automated Xvfb GUI smoke testing across all 8 views (`Ctrl+1..8`, `Ctrl+Q` clean shutdown), and disposable `apt` install/purge verification.
+- **First physical `8C78` snapshot received (`v0.1.0-beta.1`, 1 machine):** Confirmed read-only OS/DMI/BIOS (`F.20`), CPU/memory, `nvidia-smi` RTX 4060 telemetry, `BAT1` telemetry (est. health `~82.65%`, sysfs `cycle_count = 0`), `hp_wmi` + `platform-profile` class reads (`low-power`, `balanced`, `performance`), and positive `hp` `fan1_input = 2500` / `fan2_input = 2500` RPM (**with `/dev/ohman-wmi` present**, so `hp_wmi`-only readback is not isolated). Raw `pwm1_enable = 2` remains unresolved.
+- **Still unverified / disabled:** Clean-boot `hp_wmi`-only fan RPM readback (without OHMAN), sustained multi-load RPM behavior, Wayland desktop rendering, other HP OMEN / Victus models, and all hardware write controls (`DisabledBySafety`).
+
+> [!NOTE]
+> Fixes for `coretemp` package temperature selection (`Package id 0` vs `Core 8`), `omen8c78_rpm_observed` classification, uncertain unlabeled `acpitz` flagging, and estimated battery health labeling are on `main` after `v0.1.0-beta.1`. No new release tag has been cut yet.
 
 ## Key Design Principles
 
@@ -47,19 +51,20 @@ Launch **OmenDeck Linux** from your application menu or run `omendeck-linux-gui`
 7. **Diagnostics** — Full capability matrix and one-click redacted JSON export
 8. **Settings** — Persisted polling interval, chart history capacity, and default redaction toggle (`~/.config/omendeck-linux/settings.json`)
 
-## Initial Hardware Reference: Board `8C78`
+## Initial Hardware Reference: Board `8C78` (Single Physical Snapshot)
 
 | Field | Observed Value |
 | --- | --- |
-| Commercial model | HP OMEN 16-wf1096TX (`A0EH4PA`) |
-| DMI product / board | `OMEN by HP Gaming Laptop 16-wf1xxx` / `8C78` |
-| CPU / GPU | Intel Core i7-14650HX / NVIDIA GeForce RTX 4060 Laptop GPU (driver `620.85.02`) |
-| OS / Kernel | Ubuntu 24.04.5 LTS / `7.0.0-56-generic` |
-| Observed `hp_wmi` | Loaded; `platform_profile` = `performance` (`low-power balanced performance`) |
-| Observed `hwmon` (`hp`) | `fan1_input = 0`, `fan2_input = 0`, `pwm1_enable = 2` |
-| Owner note | Reports firmware blocks EC fan reads and uses OHMAN externally for >4,800 RPM overrides |
+| DMI product / board / BIOS | `OMEN by HP Gaming Laptop 16-wf1xxx` / `8C78` / `F.20` |
+| CPU / Memory / GPU | `Intel(R) Core(TM) i7-14650HX` / 16 GB class RAM / `NVIDIA GeForce RTX 4060 Laptop GPU` (driver `620.85.02`) |
+| OS / Kernel | Ubuntu `24.04.5 LTS` / `7.0.0-56-generic` (`x86_64`) |
+| `hp_wmi` / `platform_profile` | Loaded; class interface `performance` (`low-power`, `balanced`, `performance`), **read-only** |
+| `hwmon` (`hp`) | `fan1_input = 2500`, `fan2_input = 2500` (read-only), `pwm1_enable = 2` (raw, unresolved) |
+| Battery (`BAT1`) | `Full`, `100%`, `68.6 / 83.0 Wh` (est. health `~82.65%`), `cycle_count = 0` (sysfs) |
+| Third-party caveat | `/dev/ohman-wmi` was present (stat-only, never opened); `hp_wmi`-only readback is not isolated |
+| Classification (`main`) | `omen8c78_rpm_observed` when positive `hp` RPM is seen; `omen8c78_unresolved_fan` on raw `0` |
 
-Because `fan1_input=0` / `fan2_input=0` conflicts with upstream kernel commit `fb146a38cb119c8d69633851c7a2ce2c8d34861a`, OmenDeck Linux classifies `8C78` zero fan RPM readings as **`UnverifiedZero`** (`Observed (Unresolved)`) — never as confirmed stopped fans.
+Do not generalize this single snapshot to every `8C78` unit or BIOS revision. **Fan RPM readback being observed does not verify or enable fan control, custom fan curves, or `pwm1_enable` interpretation.** Raw `0` readings on `8C78` remain classified as **`UnverifiedZero`** (never confirmed stopped). See [docs/HARDWARE_SUPPORT.md](docs/HARDWARE_SUPPORT.md) and [docs/HARDWARE_VALIDATION_8C78.md](docs/HARDWARE_VALIDATION_8C78.md).
 
 ## CLI Diagnostics
 

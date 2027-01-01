@@ -108,7 +108,7 @@ impl UiViews {
         // 2. Performance
         let (perf_page, perf_box) = make_page(
             "Performance",
-            "Platform profile inspection (writes disabled in v0.1 until 8C78 validation)",
+            "Platform profile inspection (writes disabled in v0.1 until explicit write validation)",
         );
         let perf_group = adw::PreferencesGroup::builder()
             .title("Platform Profile")
@@ -130,7 +130,7 @@ impl UiViews {
             "Dynamic hwmon fan & pwm1_enable observation (never shows unverified 0 as stopped)",
         );
         let cooling_note = Label::new(Some(
-            "UnverifiedZero readings (such as board 8C78 fan1_input=0 / fan2_input=0) are NOT plotted as 0 RPM, NOT treated as stopped fans, and never drive fan curves. Owner-reported OHMAN override (>4,800 RPM) is recorded as partially reported only.",
+            "UnverifiedZero readings (raw 0 where firmware fan reads are unresolved) are NOT plotted as 0 RPM, NOT treated as stopped fans, and never drive fan curves. Positive RPM readings on 8C78 remain read-only; fan control and custom curves stay disabled in v0.1.",
         ));
         cooling_note.set_wrap(true);
         cooling_note.set_wrap_mode(WrapMode::WordChar);
@@ -156,11 +156,11 @@ impl UiViews {
             .build();
         fan_chart_group.add(&fan_chart.widget);
         cool_box.append(&fan_chart_group);
-        let curve_btn = Button::with_label("Custom Fan Curves (Disabled — Unverified RPM)");
+        let curve_btn = Button::with_label("Custom Fan Curves (Disabled by Safety Policy in v0.1)");
         curve_btn.set_sensitive(false);
         curve_btn.set_halign(Align::Start);
         curve_btn.update_property(&[accessible::Property::Label(
-            "Custom fan curves button, disabled because fan RPM is unverified",
+            "Custom fan curves button, disabled by safety policy in v0.1",
         )]);
         cool_box.append(&curve_btn);
         stack.add_named(&cool_page, Some("cooling"));
@@ -491,7 +491,7 @@ impl UiViews {
                 self.battery_group.add_row(
                     &b.name,
                     &format!(
-                        "{}% | {} | Power: {} | Health: {} | Cycles: {}",
+                        "{}% | {} | Power: {} | Est. Health: {} | Cycles (sysfs): {}",
                         b.capacity_percent
                             .map(|v| v.to_string())
                             .unwrap_or_else(|| "N/A".to_string()),
@@ -577,12 +577,13 @@ impl UiViews {
             .take(12)
         {
             let label = s.label.as_deref().unwrap_or(&s.attribute);
-            self.hardware_group.add_row(
-                &format!("{} / {label}", s.device_name),
-                &s.temp_c
-                    .map(|t| format!("{t:.1} C"))
-                    .unwrap_or_else(|| "Unavailable".to_string()),
-            );
+            let value = match (&s.temp_c, &s.quality_note) {
+                (Some(t), Some(_)) => format!("{t:.1} C (uncertain — unlabeled acpitz)"),
+                (Some(t), None) => format!("{t:.1} C"),
+                (None, _) => "Unavailable".to_string(),
+            };
+            self.hardware_group
+                .add_row(&format!("{} / {label}", s.device_name), &value);
         }
 
         self.diagnostics_group.clear();

@@ -98,6 +98,35 @@ impl DiagnosticReport {
             ));
         }
 
+        if let Some(usage) = s.cpu.usage_percent {
+            out.push_str(&format!("CPU use:  {usage:.1}%\n"));
+        } else {
+            out.push_str("CPU use:  pending second /proc/stat sample\n");
+        }
+        if let Some(temp) = s.cpu.package_temp_c {
+            out.push_str(&format!("CPU pkg:  {temp:.1} C\n"));
+        }
+
+        for b in &s.batteries {
+            let health = b
+                .health_percent
+                .map(|v| format!("{v:.1}% (est.)"))
+                .unwrap_or_else(|| "unavailable".to_string());
+            let cycles = b
+                .cycle_count
+                .map(|v| format!("{v} (sysfs)"))
+                .unwrap_or_else(|| "unavailable".to_string());
+            out.push_str(&format!(
+                "Battery:  {} {} | est. health {} | cycles {}\n",
+                b.name,
+                b.capacity_percent
+                    .map(|v| format!("{v}%"))
+                    .unwrap_or_else(|| "unavailable".to_string()),
+                health,
+                cycles,
+            ));
+        }
+
         out.push_str("\nCapabilities:\n");
         format_capabilities(&s.capabilities, &mut out);
 

@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BoardClassification {
-    /// HP OMEN 16-wf1xxx (`8C78`): initial external target with unresolved fan RPM readback.
+    /// HP OMEN 16-wf1xxx (`8C78`): target board when positive fan RPM has not been observed yet.
     Omen8c78UnresolvedFan,
+    /// HP OMEN 16-wf1xxx (`8C78`): positive read-only fan RPM observed; fan/profile writes remain disabled and PWM mode unresolved.
+    Omen8c78RpmObserved,
     /// HP system with a board ID not yet observed by OmenDeck Linux.
     HpUnverified,
     /// Non-HP or unidentified system; standard Linux interfaces still apply.
@@ -33,9 +35,22 @@ impl BoardClassification {
         Self::GenericUnknown
     }
 
+    /// Refines `8C78` once positive plausible `hp` hwmon fan RPM has been observed read-only.
+    /// Does not imply verified fan control, custom curves, or interpreted `pwm1_enable` semantics.
+    pub fn refine_with_fan_observation(self, positive_hp_fan_rpm_observed: bool) -> Self {
+        if self == Self::Omen8c78UnresolvedFan && positive_hp_fan_rpm_observed {
+            Self::Omen8c78RpmObserved
+        } else {
+            self
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             Self::Omen8c78UnresolvedFan => "HP OMEN 16-wf1xxx (8C78 — Unresolved Fan Readback)",
+            Self::Omen8c78RpmObserved => {
+                "HP OMEN 16-wf1xxx (8C78 — Read-Only Fan RPM Observed; Control Disabled)"
+            }
             Self::HpUnverified => "HP System (Unverified Board)",
             Self::GenericUnknown => "Generic / Unidentified System",
         }
@@ -43,7 +58,10 @@ impl BoardClassification {
 
     /// True when `fan*_input = 0` must be classified as `UnverifiedZero` instead of stopped.
     pub fn has_unresolved_zero_fan_quirk(&self) -> bool {
-        matches!(self, Self::Omen8c78UnresolvedFan)
+        matches!(
+            self,
+            Self::Omen8c78UnresolvedFan | Self::Omen8c78RpmObserved
+        )
     }
 }
 
@@ -80,6 +98,15 @@ mod tests {
         assert_eq!(
             BoardClassification::classify(Some("HP"), Some("8c78")),
             BoardClassification::Omen8c78UnresolvedFan
+        );
+        let refined = BoardClassification::classify(Some("HP"), Some("8C78"))
+            .refine_with_fan_observation(true);
+        assert_eq!(refined, BoardClassification::Omen8c78RpmObserved);
+        assert!(refined.has_unresolved_zero_fan_quirk());
+        assert_eq!(
+            BoardClassification::classify(Some("HP"), Some("8BCD"))
+                .refine_with_fan_observation(true),
+            BoardClassification::HpUnverified
         );
         assert_eq!(
             BoardClassification::classify(Some("HP"), Some("8BCD")),

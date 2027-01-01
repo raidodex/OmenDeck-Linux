@@ -272,6 +272,9 @@ pub struct HwmonSensor {
     pub raw_value: String,
     pub temp_c: Option<f64>,
     pub fan_reading: Option<FanReading>,
+    /// Optional non-fatal data-quality note (for example, unlabeled low `acpitz` readings).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality_note: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

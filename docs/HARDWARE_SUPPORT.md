@@ -1,65 +1,79 @@
 # Hardware Support Matrix
 
-OmenDeck Linux distinguishes strictly between **evidence directly confirmed from diagnostic output**, **unresolved observations**, **partial owner-reported third-party results**, and **unvalidated controls**. A board listed in upstream Linux `hp-wmi` is not automatically marked fully supported here.
+OmenDeck Linux separates every claim into explicit evidence categories: **physically observed on one machine**, **confirmed via synthetic tests**, **read-only support**, **unverified functionality**, **disabled by safety policy**, and **unavailable**. A single diagnostic snapshot or upstream `hp-wmi` commit never authorizes broadening support claims to an entire model family.
 
-## Initial Target: HP OMEN 16-wf1096TX (`A0EH4PA`, Board `8C78`)
+## Initial Reference Hardware: HP OMEN 16-wf1xxx (`8C78`)
 
-- **DMI product name:** `OMEN by HP Gaming Laptop 16-wf1xxx`
-- **DMI board name:** `8C78`
-- **CPU:** Intel Core i7-14650HX
-- **GPU:** NVIDIA GeForce RTX 4060 Laptop GPU (driver `620.85.02`, observed `pstate: P0`)
-- **OS / Kernel observed:** Ubuntu 24.04.5 LTS / `7.0.0-56-generic`
-- **Fixture:** `tests/fixtures/8c78-ubuntu-24.04.5-kernel-7.0.0-56.json`
+Two distinct `8C78` evidence sets exist in this repository:
 
-### Bucket A — Confirmed from Supplied Report
+1. **Physical snapshot (`v0.1.0-beta.1`, single unit, BIOS `F.20`):**
+   - DMI: `OMEN by HP Gaming Laptop 16-wf1xxx` / board `8C78` / BIOS `F.20`
+   - OS / Kernel: `Ubuntu 24.04.5 LTS` / `7.0.0-56-generic` (`x86_64`)
+   - CPU / RAM / GPU: `Intel(R) Core(TM) i7-14650HX` (24 logical CPUs) / 16 GB class RAM / `NVIDIA GeForce RTX 4060 Laptop GPU` (driver `620.85.02`)
+   - Third-party caveat: **`/dev/ohman-wmi` was present** during capture (stat-only, never opened or called); `hp_wmi`-only fan readback is not isolated from OHMAN.
+   - Redacted regression fixture: `tests/fixtures/8c78-physical-positive-rpm-bios-f20.json` (no serial, UUID, hostname, username, MAC, or timestamp).
+2. **Earlier synthetic / owner-reported zero-RPM fixture:**
+   - Fixture: `tests/fixtures/8c78-ubuntu-24.04.5-kernel-7.0.0-56.json` (`fan1_input = 0`, `fan2_input = 0`, legacy ACPI `platform_profile`, `nvidia-smi` identity/P-state only). Preserved intact to guard zero-RPM honesty (`UnverifiedZero`).
 
-| Capability | Observed Value | Status in v0.1 | Source |
-| --- | --- | --- | --- |
-| DMI product & board identification | `OMEN by HP Gaming Laptop 16-wf1xxx` / `8C78` | `SupportedUnverified` (live app pending) | `/sys/class/dmi/id/*` |
-| OS & kernel release | Ubuntu 24.04.5 LTS / `7.0.0-56-generic` | `SupportedUnverified` | `/etc/os-release`, `/proc/version` |
-| `hp_wmi` kernel module loaded | Loaded | `SupportedUnverified` | `/proc/modules` / `/sys/module/hp_wmi` |
-| `platform_profile` readable choices | `low-power balanced performance` | `ReadOnly` (read verified in report) | Legacy ACPI `platform_profile_choices` |
-| `platform_profile` current value | `performance` | `ReadOnly` | Legacy ACPI `platform_profile` |
-| `hwmon` device named `hp` present | `name = hp` | `SupportedUnverified` | `/sys/class/hwmon/*/name` |
-| `nvidia-smi` identity & P-state | RTX 4060 Laptop GPU, driver `620.85.02`, `P0` | `ReadOnly` | `nvidia-smi` |
+### Board Classification (`BoardClassification`)
 
-### Bucket B — Observed but Unresolved (Do Not Assume)
-
-| Interface | Observed Value | Why Unresolved | OmenDeck Linux Behavior |
-| --- | --- | --- | --- |
-| `fan1_input` / `fan2_input` | `0` / `0` | Owner reports *"The fan can't be read. HP firmware doesn't allow reading EC."* Upstream commit `fb146a38cb11` separately reports readable RPMs on another `8C78` unit. Cause of divergence is unresolved. | Classified **`ObservedUnresolved` / `FanReading::UnverifiedZero`**. Never labeled "0 RPM (Stopped)". Excluded from charts, alerts, and curves. |
-| `pwm1_enable` | `2` | Upstream `hwmon` docs map `2` to automatic mode on conforming drivers, and OHMAN expects `pwm1_enable=2`, but OmenDeck Linux has not independently verified `pwm1_enable` semantics on this firmware revision. | Displayed raw (`2`) as **`ObservedUnresolved`**. Never modified automatically. |
-
-### Bucket C — Not Validated in v0.1
-
-| Capability | Status | Reason |
+| Classification | JSON value | When assigned |
 | --- | --- | --- |
-| `platform_profile` write switching | `DisabledBySafety` in live v0.1 CLI/UI | Helper allowlist & Polkit policy are implemented, but real writes on `8C78` have not been tested physically. |
-| Manual fan curves / max-fan toggle (`pwm1_enable=0`) | `DisabledBySafety` | Fan RPM feedback is unverified and automatic EC/PWM overrides carry thermal risk. |
-| Raw EC register read/write | `DisabledBySafety` | Excluded from v0.1 by design (no custom driver / no raw EC writes). |
-| Battery health, power draw, cycle count | `Unavailable` (no sample in `8C78` report) | Not present in original diagnostic; dynamic discovery works when `/sys/class/power_supply/BAT*` exists. |
-| GPU utilization, VRAM, temperature, watts | `Unavailable` (no sample in `8C78` report) | Original report captured only name, driver, and P-state. Never guessed from `P0`. |
-| Keyboard RGB lighting | `Unavailable` | No `/sys/class/leds` RGB data supplied for `8C78`. |
-| GPU MUX switch | `Unavailable` | Requires BIOS/driver interface not confirmed in upstream `hp_wmi` for `8C78`. |
-| Battery charge limit | `Unavailable` | Not exposed by mainline `hp_wmi` without out-of-tree patches. |
-| Power draw / CPU package temp | `Unavailable` (no sample in `8C78` report) | Discovered dynamically when `coretemp`, `k10temp`, or `powercap` exist. |
+| `Omen8c78RpmObserved` | `omen8c78_rpm_observed` | HP `8C78` when positive plausible `hp` `fan*_input` RPM is observed read-only. Does **not** imply fan control, custom curves, RPM range validation, or interpreted `pwm1_enable`. Raw `0` on later reads still stays `UnverifiedZero`. |
+| `Omen8c78UnresolvedFan` | `omen8c78_unresolved_fan` | HP `8C78` when no positive `hp` fan RPM is observed (for example, raw `0` firmware reads). |
+| `HpUnverified` | `hp_unverified` | Any other HP board ID (untested). |
+| `GenericUnknown` | `generic_unknown` | Non-HP or unidentified systems (standard Linux read-only interfaces apply). |
 
-### Partial Owner-Reported Evidence: OHMAN
+### Fan Capability Distinction (`8C78`)
 
-The `8C78` owner reported using third-party **OHMAN** (`P4R1H/ohman`) to override the EC so fans spin above 4,800 RPM. This is recorded strictly as **`PartiallyReported`**:
-- OHMAN's public `docs/laptops.md` lists `8C78` **without** a confirmed verification checkmark (`✓`).
-- A single owner report of >4,800 RPM override does **not** verify safe fan RPM reading, thermal profiles, keyboard lighting, or long-term firmware compatibility.
-- OmenDeck Linux **detects** `/dev/ohman-wmi` read-only (presence only, never opening or sending ioctls) so diagnostics can note when a third-party override driver may be active alongside `hp_wmi`.
+| Statement | Supported by current evidence? | Status |
+| --- | --- | --- |
+| Fan RPM telemetry observed (read-only) | **Yes** — one snapshot reported `fan1_input = 2500`, `fan2_input = 2500` (`/dev/ohman-wmi` also present) | `ReadOnly` |
+| Fan control verified | **No** | `DisabledBySafety` |
+| Custom fan curves verified | **No** | `DisabledBySafety` |
+| PWM mode (`pwm1_enable = 2`) interpreted | **No** | `ObservedUnresolved` |
+
+### Capability Matrix — Physical `8C78` Snapshot (`BIOS F.20`, `7.0.0-56-generic`)
+
+| Capability | Evidence Category | Status on `main` | Observed Detail / Caveat |
+| --- | --- | --- | --- |
+| `system_identity` | Physically observed (1 unit) | `ReadOnly` | DMI product/board/BIOS, Ubuntu `24.04.5 LTS`, kernel `7.0.0-56-generic`. |
+| `cpu_telemetry` | Physically observed (1 unit) + synthetic delta test | `ReadOnly` | `i7-14650HX`, 24 threads, freq & load averages; `usage_percent` requires 2 `/proc/stat` samples (`null` in 1-shot CLI). `package_temp_c` fix selects `Package id 0` (`48.0 C`) instead of `Core 8` (`42.0 C`). |
+| `memory_telemetry` | Physically observed (1 unit) | `ReadOnly` | `/proc/meminfo` (`16,064,544 KiB` total, `11,534,268 KiB` available, swap totals). |
+| `gpu_identity` | Physically observed (1 unit) | `ReadOnly` | `RTX 4060 Laptop GPU`, driver `620.85.02`, `P8` via `nvidia-smi`. |
+| `gpu_live_metrics` | Physically observed (1 unit) | `ReadOnly` | `0%`, `11 / 8188 MiB`, `41.28 C`, `1.79 W` via `nvidia-smi` (stays `Unavailable` if `[N/A]`). |
+| `battery_telemetry` | Physically observed (1 unit) | `ReadOnly` | `BAT1` `Full`, `100%`, `12.81 V`, `68.6 / 83.0 Wh` -> **est. health `~82.65%`**; `cycle_count = 0` comes directly from sysfs (missing file returns `None`). |
+| `hwmon_sensors` | Physically observed (1 unit) | `ReadOnly` | Dynamic scan found `acpitz`, `nvme` (x2), `hp`, `iwlwifi_1`, `coretemp`. Unlabeled `acpitz` `10.0 C` (`temp2_input`) is flagged uncertain. |
+| `hp_wmi_module` | Physically observed (1 unit) | `ReadOnly` | `hp_wmi` loaded (untouched). |
+| `platform_profile_read` | Physically observed (1 unit) | `ReadOnly` | Modern class interface `/sys/class/platform-profile/platform-profile-0`, `performance` (`low-power`, `balanced`, `performance`). |
+| `fan_rpm_read` | Physically observed (1 unit, OHMAN present) | `ReadOnly` | `fan1_input = 2500`, `fan2_input = 2500`. Single snapshot does not verify RPM range, control, or `hp_wmi`-only isolation. Raw `0` remains `UnverifiedZero`. |
+| `pwm_mode_read` | Observed, unresolved | `ObservedUnresolved` | Raw `pwm1_enable = 2` displayed unmodified and uninterpreted. |
+| `third_party_ohman_wmi` | Partially reported (presence only) | `PartiallyReported` | `/dev/ohman-wmi` detected via stat only (never opened/called). OHMAN lists `8C78` without a verified checkmark; earlier owner reported >4,800 RPM override externally. |
+| `platform_profile_write` | Disabled by safety | `DisabledBySafety` | Helper/Polkit allowlist exists; live writes remain locked off. |
+| `fan_control_write` | Disabled by safety | `DisabledBySafety` | Positive RPM readback does **not** authorize fan overrides or custom curves. |
+| `raw_ec_access` | Disabled by safety | `DisabledBySafety` | Zero raw EC writes and zero custom DKMS modules. |
+| `battery_charge_limit` | Unavailable | `Unavailable` | Not exposed by mainline `hp_wmi` on this snapshot. |
+| `keyboard_rgb` | Unavailable | `Unavailable` | No `/sys/class/leds/hp::*` RGB interface observed. |
+| `gpu_mux_switch` | Unavailable | `Unavailable` | Not exposed by mainline `hp_wmi` on this snapshot. |
+
+### Synthetic-Only Test Coverage (Not Physical Hardware Proof)
+
+Automated tests in `crates/omendeck-hardware/tests/fixtures_8c78.rs`, `crates/omendeck-diagnostics/tests/report_8c78.rs`, and `crates/omendeck-privileged-helper/src/lib.rs` cover:
+- Zero-RPM `8C78` quirk (`UnverifiedZero` never plotted as stopped)
+- Multi-sample `/proc/stat` CPU delta calculation
+- Missing `cycle_count` -> `None` vs explicit `"0"` -> `Some(0)`
+- `coretemp` `Package id 0` vs `Core 8` ordering and unlabeled low `acpitz` uncertainty
+- Disappearing battery/hwmon devices, malformed/negative/implausible sensors, `nvidia-smi` timeout/partial output
+- POSIX symlink-escape rejection, leaf symlink rejection, `chmod 000` permission handling, and report redaction
 
 ## Other Hardware
 
-Non-`8C78` HP OMEN / Victus systems and generic Linux machines fall into `BoardClassification::HpUnverified` or `GenericUnknown`. OmenDeck Linux still exposes standard read-only `/proc`, `hwmon`, `power_supply`, `platform-profile`, and `nvidia-smi` telemetry cleanly without claiming model-specific support.
+Non-`8C78` HP OMEN / Victus systems and generic Linux machines fall into `HpUnverified` or `GenericUnknown`. Standard read-only `/proc`, `hwmon`, `power_supply`, `platform-profile`, and `nvidia-smi` telemetry works without claiming board-specific verification.
 
-## Criteria for Future Experimental EC / Fan Control
+## Criteria Before Enabling Any Write or Fan Control
 
-Before OmenDeck Linux enables any fan override or EC-backed control on `8C78` (or any board):
-1. Reproducible thermal/RPM readback verified independently across at least two boots and load states on the exact firmware version.
-2. Explicit kernel/firmware revision allowlist matching both DMI board name and BIOS version.
-3. Documented automatic restore-to-firmware-auto (`pwm1_enable=2` or equivalent) on crash, exit, suspend, and shutdown.
-4. Explicit opt-in flag plus Polkit `auth_admin_keep` authorization and full thermal failsafe disclosure.
+1. Reproducible RPM/thermal readback across multiple boots and load states on the exact board + BIOS version **without** third-party EC override modules loaded.
+2. Explicit allowlist matching both DMI board ID and BIOS version.
+3. Documented automatic restore-to-firmware-auto on exit, crash, suspend, and shutdown.
+4. Explicit opt-in flag plus Polkit `auth_admin_keep` authorization and thermal failsafe disclosure.
 5. Zero bundled unreviewed binary blobs and clean licensing separation.

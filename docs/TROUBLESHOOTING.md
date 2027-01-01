@@ -1,8 +1,10 @@
 # Troubleshooting
 
-## `fan1_input` / `fan2_input` show `0` (Marked `Unverified`)
+## `fan1_input` / `fan2_input` on `8C78`: `0` vs Positive RPM
 
-On **HP OMEN 16-wf1xxx (`8C78`)** running Ubuntu 24.04.5 / kernel `7.0.0-56-generic`, the supplied report shows `fan1_input = 0`, `fan2_input = 0`, and `pwm1_enable = 2`, while the owner reports HP firmware does not allow reading EC fan speeds. OmenDeck Linux intentionally displays **`Unverified (0 raw)`** instead of `0 RPM (Stopped)` so you are not misled into thinking your fans have failed.
+On **HP OMEN 16-wf1xxx (`8C78`)** running Ubuntu `24.04.5 LTS` / kernel `7.0.0-56-generic`:
+- An earlier report recorded `fan1_input = 0`, `fan2_input = 0`, and `pwm1_enable = 2`, while the owner reported HP firmware did not allow EC fan reads. OmenDeck Linux still marks raw `0` on `8C78` as **`Unverified (raw 0 — not confirmed stopped)`** (`UnverifiedZero`) so you are never misled into thinking your fans stopped.
+- The first physical `v0.1.0-beta.1` diagnostic snapshot (BIOS `F.20`, with `/dev/ohman-wmi` also present) reported **`fan1_input = 2500`** and **`fan2_input = 2500`** (`omen8c78_rpm_observed`). Those readings are displayed read-only; fan control and custom curves remain disabled, and `pwm1_enable = 2` remains unresolved.
 
 Check raw values directly (read-only):
 
@@ -10,6 +12,22 @@ Check raw values directly (read-only):
 grep . /sys/class/hwmon/*/name
 grep . /sys/class/hwmon/*/fan*_input 2>/dev/null || true
 ```
+
+## CPU Usage Shows `null` / `Pending second sample`
+
+Single-shot `omendeck-linux doctor` runs take only one `/proc/stat` sample, so `cpu.usage_percent` is intentionally `null` rather than a fake `0%`. The GTK4 app polls continuously and populates CPU utilization on the second sample.
+
+## Unlabeled `acpitz` Sensor Reads `10 C` (Marked Uncertain)
+
+Some ACPI thermal zones report unlabeled low values (for example `hwmon1/temp2_input = 10000`, i.e., `10.0 C`). OmenDeck Linux keeps the raw sensor value visible for transparency but flags unlabeled `acpitz` readings below `20 C` as **uncertain** rather than confirmed component temperatures.
+
+## Battery `cycle_count` Shows `0` & Health Is an Estimate
+
+`cycle_count` is read directly from `/sys/class/power_supply/BAT*/cycle_count` as an optional integer — a missing file reports `unavailable` (`null`), never `0`. When `0` appears, the kernel/firmware itself returned `"0"` (some firmware reports `0` when cycle tracking is unsupported or reset). Health percentage (`energy_full / energy_full_design`) is always labeled as an **estimate**.
+
+## `cpu.package_temp_c` in `v0.1.0-beta.1` Showed a Core Temp (`42 C`)
+
+On `v0.1.0-beta.1`, unsorted `readdir` could cause `coretemp` `temp10_input` (`Core 8`, `42.0 C`) to be picked before `temp1_input` (`Package id 0`, `48.0 C`). Fixed on `main` post-`v0.1.0-beta.1` so `Package id 0` / `Tctl` / `Tdie` always take priority.
 
 ## Legacy `platform_profile` Deprecation Notice in `dmesg`
 

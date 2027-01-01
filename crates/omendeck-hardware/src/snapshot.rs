@@ -64,12 +64,19 @@ impl SnapshotCollector {
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
 
-        let identity = read_system_identity(&self.sysfs);
-        let board_classification = identity.board_classification();
+        let mut identity = read_system_identity(&self.sysfs);
+        let initial_classification = identity.board_classification();
         let (mut cpu, new_stat) = read_cpu_info(&self.sysfs, self.prev_cpu_stat);
         self.prev_cpu_stat = new_stat;
         let memory = read_memory_info(&self.sysfs);
-        let hwmon = scan_hwmon(&self.sysfs, &board_classification);
+        let hwmon = scan_hwmon(&self.sysfs, &initial_classification);
+        let positive_hp_fan_rpm = hwmon.sensors.iter().any(|s| {
+            s.device_name.eq_ignore_ascii_case("hp")
+                && matches!(s.fan_reading, Some(FanReading::Rpm(_)))
+        });
+        let board_classification =
+            initial_classification.refine_with_fan_observation(positive_hp_fan_rpm);
+        identity.classification = Some(board_classification.clone());
         cpu.package_temp_c = hwmon.cpu_package_temp_c;
         let platform_scan = discover_platform_profiles_detailed(&self.sysfs);
         let platform_profiles = platform_scan.profiles;
@@ -83,44 +90,55 @@ impl SnapshotCollector {
         for msg in hwmon.anomalies {
             notes.push(msg);
         }
+        for msg in hwmon.quality_notes {
+            notes.push(msg);
+        }
 
         // Identity
-        let id_status = if identity.board_name.is_some() || identity.os_pretty_name.is_some() {
-            CapabilityStatus::SupportedUnverified
+        let id_present = identity.board_name.is_some() || identity.os_pretty_name.is_some();
+        let id_status = if id_present {
+            CapabilityStatus::ReadOnly
         } else {
             CapabilityStatus::Unavailable
+        };
+        let id_reason = if !id_present {
+            "No DMI board or OS identity fields could be read."
+        } else if board_classification == BoardClassification::Omen8c78RpmObserved {
+            "Read-only DMI, OS, and kernel identification active (8C78 single-unit snapshot recorded; not universal)."
+        } else {
+            "Read-only DMI, OS, and kernel identification active."
         };
         capabilities.insert(CapabilityEntry::new(
             CapabilityId::SystemIdentity,
             id_status,
             "/sys/class/dmi/id, /etc/os-release, /proc/version",
-            "Read-only system identification; physical verification pending on v0.1 binary.",
+            id_reason,
         ));
 
         // CPU & Memory
         capabilities.insert(CapabilityEntry::new(
             CapabilityId::CpuTelemetry,
             if cpu.model_name.is_some() || cpu.usage_percent.is_some() {
-                CapabilityStatus::SupportedUnverified
+                CapabilityStatus::ReadOnly
             } else {
                 CapabilityStatus::Unavailable
             },
             &cpu.source,
             if cpu.usage_percent.is_none() {
-                "CPU usage requires two /proc/stat samples (delta computed on subsequent polls)."
+                "Read-only CPU metadata and load averages active; usage requires two /proc/stat samples (computed on subsequent polls)."
             } else {
-                "Live /proc/stat delta computed."
+                "Read-only CPU telemetry and live /proc/stat delta active."
             },
         ));
         capabilities.insert(CapabilityEntry::new(
             CapabilityId::MemoryTelemetry,
             if memory.total_kib.is_some() {
-                CapabilityStatus::SupportedUnverified
+                CapabilityStatus::ReadOnly
             } else {
                 CapabilityStatus::Unavailable
             },
             &memory.source,
-            "Read-only /proc/meminfo reporting.",
+            "Read-only /proc/meminfo reporting active.",
         ));
 
         // GPU
@@ -171,7 +189,7 @@ impl SnapshotCollector {
         let (bat_status, bat_reason) = if !batteries.is_empty() {
             (
                 CapabilityStatus::ReadOnly,
-                "Dynamic battery enumeration active.",
+                "Dynamic battery enumeration active; health percentage is an estimate from firmware-reported full/design energy.",
             )
         } else if !battery_scan.permission_denied.is_empty() {
             (
@@ -202,13 +220,21 @@ impl SnapshotCollector {
         ));
 
         // hwmon
+        let has_uncertain_sensor = hwmon.sensors.iter().any(|s| s.quality_note.is_some());
         let (hwmon_status, hwmon_reason) = if !hwmon.sensors.is_empty() {
             (
                 CapabilityStatus::ReadOnly,
-                if hwmon.has_hp_hwmon {
-                    "Dynamic scan located hwmon device named 'hp' without hardcoded index."
-                } else {
-                    "Dynamic scan found no hwmon device named 'hp'."
+                match (hwmon.has_hp_hwmon, has_uncertain_sensor) {
+                    (true, true) => {
+                        "Dynamic scan located hwmon device named 'hp' without hardcoded index; unlabeled low acpitz reading(s) marked uncertain."
+                    }
+                    (true, false) => {
+                        "Dynamic scan located hwmon device named 'hp' without hardcoded index."
+                    }
+                    (false, true) => {
+                        "Dynamic scan found no hwmon device named 'hp'; unlabeled low acpitz reading(s) marked uncertain."
+                    }
+                    (false, false) => "Dynamic scan found no hwmon device named 'hp'.",
                 },
             )
         } else if !hwmon.permission_denied.is_empty() {
@@ -233,13 +259,13 @@ impl SnapshotCollector {
         capabilities.insert(CapabilityEntry::new(
             CapabilityId::HpWmiModule,
             if hp.hp_wmi_loaded {
-                CapabilityStatus::SupportedUnverified
+                CapabilityStatus::ReadOnly
             } else {
                 CapabilityStatus::Unavailable
             },
             &hp.hp_wmi_source,
             if hp.hp_wmi_loaded {
-                "Upstream hp_wmi module detected (untouched by OmenDeck Linux)."
+                "Upstream hp_wmi module detected (read-only observation; untouched by OmenDeck Linux)."
             } else {
                 "hp_wmi module not detected in /sys/module or /proc/modules."
             },
@@ -256,7 +282,11 @@ impl SnapshotCollector {
                 CapabilityStatus::Unavailable
             },
             "/dev/ohman-wmi (stat only)",
-            "OHMAN lists 8C78 without a verified checkmark; owner reported >4,800 RPM EC override externally. Never accessed by v0.1.",
+            if hp.ohman_wmi_device_present {
+                "Detected /dev/ohman-wmi via stat only (never opened or called). OHMAN lists 8C78 without a verified checkmark; single owner reported >4,800 RPM EC override externally."
+            } else {
+                "/dev/ohman-wmi not detected on this host. Never accessed by OmenDeck Linux v0.1."
+            },
         ));
 
         // Platform profile
@@ -281,7 +311,7 @@ impl SnapshotCollector {
                 CapabilityId::PlatformProfileWrite,
                 CapabilityStatus::DisabledBySafety,
                 &primary.source_path,
-                "Helper & Polkit allowlist exist, but live writes are disabled until physical validation on 8C78.",
+                "Helper & Polkit allowlist exist, but live writes remain disabled until explicit write validation.",
             ));
         } else if !platform_scan.permission_denied.is_empty() {
             capabilities.insert(CapabilityEntry::new(
@@ -339,10 +369,15 @@ impl SnapshotCollector {
                 CapabilityStatus::ObservedUnresolved,
                 "Raw 0 RPM observed; owner reports HP firmware blocks EC fan reads (diverges from upstream fb146a38cb11). Not shown as stopped.",
             )
+        } else if positive_hp_fan_rpm && hp.ohman_wmi_device_present {
+            (
+                CapabilityStatus::ReadOnly,
+                "Positive fan RPM observed via hwmon (read-only). Note: /dev/ohman-wmi is also present; hp_wmi-only readback is not isolated and RPM range/control are unverified.",
+            )
         } else {
             (
                 CapabilityStatus::ReadOnly,
-                "Positive fan RPM observed via hwmon (read-only).",
+                "Positive fan RPM observed via hwmon (read-only; single snapshot does not verify fan control or RPM range).",
             )
         };
         capabilities.insert(CapabilityEntry::new(
@@ -355,7 +390,7 @@ impl SnapshotCollector {
             CapabilityId::FanControlWrite,
             CapabilityStatus::DisabledBySafety,
             "/sys/class/hwmon/*/pwm1_enable",
-            "Automatic fan overrides and custom curves are disabled in v0.1 until fan feedback is verified.",
+            "Automatic fan overrides and custom curves remain disabled in v0.1; positive RPM readback does not authorize fan writes.",
         ));
         capabilities.insert(CapabilityEntry::new(
             CapabilityId::PwmModeRead,
@@ -369,7 +404,9 @@ impl SnapshotCollector {
                 .as_deref()
                 .unwrap_or("/sys/class/hwmon/*/pwm1_enable"),
             if let Some(raw) = &hwmon.pwm1_enable_raw {
-                format!("Observed raw pwm1_enable={raw}; not interpreted with undocumented assumptions or modified.")
+                format!(
+                    "Observed raw pwm1_enable={raw}; semantics remain unresolved and unmodified."
+                )
             } else {
                 "pwm1_enable attribute not present on hp hwmon.".to_string()
             },

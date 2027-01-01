@@ -1,0 +1,88 @@
+{
+  "fixture_id": "8c78-physical-positive-rpm-bios-f20",
+  "captured_source": "Redacted minimal regression fixture derived from first physical 8C78 v0.1.0 snapshot (no serial, UUID, hostname, username, MAC, or timestamp).",
+  "os": {
+    "pretty_name": "Ubuntu 24.04.5 LTS",
+    "kernel_release": "7.0.0-56-generic",
+    "arch": "x86_64"
+  },
+  "dmi": {
+    "sys_vendor": "HP",
+    "product_name": "OMEN by HP Gaming Laptop 16-wf1xxx",
+    "board_vendor": "HP",
+    "board_name": "8C78",
+    "bios_version": "F.20"
+  },
+  "cpu": {
+    "model_name": "Intel(R) Core(TM) i7-14650HX",
+    "logical_cpus": 24,
+    "expected_package_temp_c": 48.0,
+    "note": "Original v0.1.0 binary reported 42.0 C because unsorted readdir yielded temp10_input (Core 8) before temp1_input (Package id 0)."
+  },
+  "modules_loaded": [
+    "hp_wmi"
+  ],
+  "third_party_device_nodes_present": [
+    "/dev/ohman-wmi"
+  ],
+  "platform_profile": {
+    "interface_kind": "class",
+    "provider_name": "hp-wmi",
+    "choices": [
+      "low-power",
+      "balanced",
+      "performance"
+    ],
+    "current": "performance",
+    "deprecated_interface": false
+  },
+  "hwmon": [
+    {
+      "index_name": "hwmon1",
+      "name": "acpitz",
+      "sensors": [
+        { "attr": "temp1_input", "raw": "27800", "label": null },
+        { "attr": "temp2_input", "raw": "10000", "label": null, "expected_uncertain": true }
+      ]
+    },
+    {
+      "index_name": "hwmon7",
+      "name": "hp",
+      "sensors": [
+        { "attr": "fan1_input", "raw": "2500", "label": null },
+        { "attr": "fan2_input", "raw": "2500", "label": null },
+        { "attr": "pwm1_enable", "raw": "2", "label": null }
+      ]
+    },
+    {
+      "index_name": "hwmon9",
+      "name": "coretemp",
+      "sensors": [
+        { "attr": "temp10_input", "raw": "42000", "label": "Core 8" },
+        { "attr": "temp1_input", "raw": "48000", "label": "Package id 0" }
+      ]
+    }
+  ],
+  "battery": {
+    "name": "BAT1",
+    "type": "Battery",
+    "status": "Full",
+    "capacity": "100",
+    "voltage_now": "12810000",
+    "power_now": "0",
+    "energy_now": "68600000",
+    "energy_full": "68600000",
+    "energy_full_design": "83000000",
+    "cycle_count": "0",
+    "note": "cycle_count=0 was explicitly present in sysfs; health ~82.65% is an estimate from energy_full / energy_full_design."
+  },
+  "nvidia": {
+    "present": true,
+    "csv_row": "NVIDIA GeForce RTX 4060 Laptop GPU, 620.85.02, P8, 0, 11, 8188, 41.28, 1.79"
+  },
+  "safety_caveats": [
+    "Single physical machine and single snapshot; do not generalize to all 8C78 units or BIOS revisions.",
+    "/dev/ohman-wmi was present (stat only, never opened); hp_wmi-only fan readback is not isolated.",
+    "Positive 2500 RPM readings do NOT verify fan control, custom curves, RPM range, or pwm1_enable=2 semantics."
+  ]
+}

@@ -408,6 +408,227 @@ fn fixture_11_unsupported_hardware_reports_clean_unavailable() -> TestResult {
 }
 
 #[test]
+fn fixture_12_8c78_physical_positive_rpm_keeps_controls_disabled_and_fixes_data_quality(
+) -> TestResult {
+    let tmp = TempDir::new()?;
+    let r = tmp.path();
+
+    write_file(
+        r,
+        "usr/lib/os-release",
+        "PRETTY_NAME=\"Ubuntu 24.04.5 LTS\"\n",
+    )?;
+    write_file(r, "proc/sys/kernel/osrelease", "7.0.0-56-generic\n")?;
+    write_file(r, "proc/stat", "cpu  200 10 50 1740 0 0 0 0\n")?;
+    write_file(
+        r,
+        "proc/cpuinfo",
+        "processor\t: 0\nmodel name\t: Intel(R) Core(TM) i7-14650HX\ncpu MHz\t\t: 1431.97\n",
+    )?;
+    write_file(
+        r,
+        "proc/meminfo",
+        "MemTotal: 16064544 kB\nMemAvailable: 11534268 kB\n",
+    )?;
+    write_file(r, "sys/class/dmi/id/sys_vendor", "HP\n")?;
+    write_file(
+        r,
+        "sys/class/dmi/id/product_name",
+        "OMEN by HP Gaming Laptop 16-wf1xxx\n",
+    )?;
+    write_file(r, "sys/class/dmi/id/board_vendor", "HP\n")?;
+    write_file(r, "sys/class/dmi/id/board_name", "8C78\n")?;
+    write_file(r, "sys/class/dmi/id/bios_version", "F.20\n")?;
+    write_file(r, "proc/modules", "hp_wmi 32768 0 - Live 0x0\n")?;
+    write_file(r, "dev/ohman-wmi", "")?;
+    write_file(
+        r,
+        "sys/class/platform-profile/platform-profile-0/name",
+        "hp-wmi\n",
+    )?;
+    write_file(
+        r,
+        "sys/class/platform-profile/platform-profile-0/choices",
+        "low-power balanced performance\n",
+    )?;
+    write_file(
+        r,
+        "sys/class/platform-profile/platform-profile-0/profile",
+        "performance\n",
+    )?;
+    write_file(r, "sys/class/hwmon/hwmon1/name", "acpitz\n")?;
+    write_file(r, "sys/class/hwmon/hwmon1/temp1_input", "27800\n")?;
+    write_file(r, "sys/class/hwmon/hwmon1/temp2_input", "10000\n")?;
+    write_file(r, "sys/class/hwmon/hwmon7/name", "hp\n")?;
+    write_file(r, "sys/class/hwmon/hwmon7/fan1_input", "2500\n")?;
+    write_file(r, "sys/class/hwmon/hwmon7/fan2_input", "2500\n")?;
+    write_file(r, "sys/class/hwmon/hwmon7/pwm1_enable", "2\n")?;
+    write_file(r, "sys/class/hwmon/hwmon9/name", "coretemp\n")?;
+    write_file(r, "sys/class/hwmon/hwmon9/temp10_input", "42000\n")?;
+    write_file(r, "sys/class/hwmon/hwmon9/temp10_label", "Core 8\n")?;
+    write_file(r, "sys/class/hwmon/hwmon9/temp1_input", "48000\n")?;
+    write_file(r, "sys/class/hwmon/hwmon9/temp1_label", "Package id 0\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/type", "Battery\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/status", "Full\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/capacity", "100\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/voltage_now", "12810000\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/power_now", "0\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/energy_now", "68600000\n")?;
+    write_file(r, "sys/class/power_supply/BAT1/energy_full", "68600000\n")?;
+    write_file(
+        r,
+        "sys/class/power_supply/BAT1/energy_full_design",
+        "83000000\n",
+    )?;
+    write_file(r, "sys/class/power_supply/BAT1/cycle_count", "0\n")?;
+
+    let runner = MockNvidiaRunner::ok(
+        "NVIDIA GeForce RTX 4060 Laptop GPU, 620.85.02, P8, 0, 11, 8188, 41.28, 1.79\n",
+    );
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(r));
+    let first = collector.collect(&runner);
+
+    // Distinct 8C78 classification when positive HP fan RPM is observed.
+    assert_eq!(
+        first.board_classification,
+        BoardClassification::Omen8c78RpmObserved
+    );
+    assert_eq!(
+        first.identity.classification,
+        Some(BoardClassification::Omen8c78RpmObserved)
+    );
+    assert!(first.board_classification.has_unresolved_zero_fan_quirk());
+
+    // Both positive HP fan RPM readings preserved read-only.
+    let fans: Vec<FanReading> = first
+        .hwmon_sensors
+        .iter()
+        .filter_map(|s| s.fan_reading)
+        .collect();
+    assert_eq!(fans, vec![FanReading::Rpm(2500), FanReading::Rpm(2500)]);
+    assert_eq!(
+        first.capabilities.status_of(CapabilityId::FanRpmRead),
+        CapabilityStatus::ReadOnly
+    );
+    let fan_reason = first
+        .capabilities
+        .get(CapabilityId::FanRpmRead)
+        .ok_or("missing fan_rpm_read")?
+        .reason
+        .clone();
+    assert!(fan_reason.contains("/dev/ohman-wmi"));
+
+    // All write controls and raw EC remain strictly disabled; pwm1_enable=2 stays unresolved.
+    assert_eq!(
+        first.capabilities.status_of(CapabilityId::FanControlWrite),
+        CapabilityStatus::DisabledBySafety
+    );
+    assert_eq!(
+        first
+            .capabilities
+            .status_of(CapabilityId::PlatformProfileWrite),
+        CapabilityStatus::DisabledBySafety
+    );
+    assert_eq!(
+        first.capabilities.status_of(CapabilityId::RawEcAccess),
+        CapabilityStatus::DisabledBySafety
+    );
+    assert_eq!(
+        first.capabilities.status_of(CapabilityId::PwmModeRead),
+        CapabilityStatus::ObservedUnresolved
+    );
+    assert_eq!(first.pwm1_enable_raw.as_deref(), Some("2"));
+    assert_eq!(
+        first
+            .capabilities
+            .status_of(CapabilityId::ThirdPartyOhmanWmi),
+        CapabilityStatus::PartiallyReported
+    );
+
+    // Read-only telemetry capabilities no longer claim stale "physical verification pending".
+    assert_eq!(
+        first.capabilities.status_of(CapabilityId::SystemIdentity),
+        CapabilityStatus::ReadOnly
+    );
+    assert_eq!(
+        first.capabilities.status_of(CapabilityId::CpuTelemetry),
+        CapabilityStatus::ReadOnly
+    );
+    assert_eq!(
+        first.capabilities.status_of(CapabilityId::MemoryTelemetry),
+        CapabilityStatus::ReadOnly
+    );
+    assert_eq!(
+        first.capabilities.status_of(CapabilityId::HpWmiModule),
+        CapabilityStatus::ReadOnly
+    );
+    let id_reason = first
+        .capabilities
+        .get(CapabilityId::SystemIdentity)
+        .ok_or("missing system_identity")?
+        .reason
+        .clone();
+    assert!(!id_reason.contains("pending on v0.1 binary"));
+
+    // Package id 0 (48.0 C) must beat Core 8 / temp10_input (42.0 C).
+    assert_eq!(first.cpu.package_temp_c, Some(48.0));
+
+    // Unlabeled low acpitz reading (10.0 C) is preserved and explicitly marked uncertain.
+    let acpitz_low = first
+        .hwmon_sensors
+        .iter()
+        .find(|s| s.device_name == "acpitz" && s.attribute == "temp2_input")
+        .ok_or("missing acpitz temp2_input")?;
+    assert_eq!(acpitz_low.temp_c, Some(10.0));
+    assert_eq!(acpitz_low.raw_value, "10000");
+    assert!(acpitz_low.quality_note.is_some());
+    assert!(first
+        .notes
+        .iter()
+        .any(|n| n.contains("10.0 C") && n.contains("uncertain")));
+
+    let acpitz_normal = first
+        .hwmon_sensors
+        .iter()
+        .find(|s| s.device_name == "acpitz" && s.attribute == "temp1_input")
+        .ok_or("missing acpitz temp1_input")?;
+    assert_eq!(acpitz_normal.temp_c, Some(27.8));
+    assert!(acpitz_normal.quality_note.is_none());
+
+    // Battery cycle_count=0 reflects explicit sysfs "0", and health ~82.65%.
+    let bat = first.batteries.first().ok_or("missing BAT1")?;
+    assert_eq!(bat.cycle_count, Some(0));
+    let health = bat.health_percent.ok_or("missing health_percent")?;
+    assert!((health - 82.6506).abs() < 0.01);
+
+    // First sample has cpu.usage_percent == None; second sample computes valid delta.
+    assert_eq!(first.cpu.usage_percent, None);
+    write_file(r, "proc/stat", "cpu  250 10 100 1840 0 0 0 0\n")?;
+    let second = collector.collect(&runner);
+    let usage = second.cpu.usage_percent.ok_or("missing second cpu usage")?;
+    assert!((usage - 50.0).abs() < 0.1);
+
+    // Missing cycle_count must deserialize as None, never 0.
+    fs::remove_file(r.join("sys/class/power_supply/BAT1/cycle_count"))?;
+    let third = collector.collect(&runner);
+    assert_eq!(third.batteries.first().and_then(|b| b.cycle_count), None);
+    Ok(())
+}
+
+#[test]
+fn coretemp_never_uses_core_sensor_as_package_temp_when_package_missing() -> TestResult {
+    let tmp = TempDir::new()?;
+    let r = tmp.path();
+    write_file(r, "sys/class/hwmon/hwmon9/name", "coretemp\n")?;
+    write_file(r, "sys/class/hwmon/hwmon9/temp10_input", "42000\n")?;
+    write_file(r, "sys/class/hwmon/hwmon9/temp10_label", "Core 8\n")?;
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(r));
+    let snap = collector.collect(&MockNvidiaRunner::missing());
+    assert_eq!(snap.cpu.package_temp_c, None);
+    Ok(())
+}
+
+#[test]
 fn safe_sysfs_rejects_traversal_and_oversized_reads() -> TestResult {
     let tmp = TempDir::new()?;
     write_file(tmp.path(), "small.txt", "ok\n")?;
