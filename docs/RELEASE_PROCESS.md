@@ -29,7 +29,7 @@ Every OmenDeck Linux release must pass the Ubuntu 24.04 CI workflow (`.github/wo
 
 ## Current `0.1.2` Pre-release Status
 
-- **Target release:** `v0.1.2-beta.1` (Pre-release, Ubuntu 24.04.5 LTS `amd64`), consolidating default CLI diagnostic redaction, anomalous idle GPU power detection (`590.01 W` investigation), generalized non-`8C78` capability messages, multi-board synthetic fixtures, validation infrastructure, and the second physical `8C78` evidence snapshot.
+- **Published beta:** [v0.1.2-beta.1](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.2-beta.1) (Pre-release, pinned to commit `716051ee6c60000ab0e4ada5c88c0b47f0075b09`, Ubuntu 24.04.5 LTS CI passed), consolidating default CLI diagnostic redaction, anomalous idle GPU power detection (`590.01 W` investigation), generalized non-`8C78` capability messages, multi-board synthetic fixtures, validation infrastructure, and the second physical `8C78` evidence snapshot.
 - **Earlier betas (preserved):** `v0.1.0-beta.1` and `v0.1.1-beta.1` remain unchanged on GitHub Releases.
 - **Single-machine disclosure:** Both physical `8C78` (`BIOS F.20`) snapshots were collected on the **same machine with `/dev/ohman-wmi` present**. Independent `hp_wmi`-only fan verification is not claimed. All write controls remain `DisabledBySafety`.
 - **Release notes & tester guide:** [RELEASE_NOTES_v0.1.2-beta.1.md](RELEASE_NOTES_v0.1.2-beta.1.md) and [BETA_TESTING.md](BETA_TESTING.md).
