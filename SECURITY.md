@@ -17,7 +17,9 @@
 
 ## Reporting a Vulnerability
 
-Please report security issues privately via GitHub Security Advisories on the repository:
-- https://github.com/raidodex/OmenDeck/security/advisories/new (until a standalone Linux repo advisory endpoint is published)
+GitHub private vulnerability reporting is not currently enabled on this repository. Please report security vulnerabilities privately by emailing the maintainer:
+- [raido.dex@gmail.com](mailto:raido.dex@gmail.com)
 
-Include version, board ID, OS/kernel, minimal reproduction steps, and expected vs actual behavior. Do not post exploitable issues publicly before a fix is available.
+Do not submit security vulnerabilities through public GitHub issues or disclose exploitable details publicly before a fix is available.
+
+Include the OmenDeck Linux version, board ID, OS/kernel version, minimal reproduction steps, and expected vs actual behavior.
