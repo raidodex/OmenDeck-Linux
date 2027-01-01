@@ -38,6 +38,30 @@ This document tracks **evidence-backed physical validation** alongside the safe 
 4. **Uncertain `acpitz` reading (`10.0 C`):** Unlabeled `acpitz` readings below `20 C` are preserved as raw data but annotated as uncertain rather than confirmed component temperatures.
 5. **Battery `cycle_count = 0` & health estimate:** `battery.rs` uses `Option<u32>` so missing files become `None`, never `0`. The reported `0` came directly from `/sys/class/power_supply/BAT1/cycle_count` (firmware may still expose `0` when cycle tracking is unsupported or reset). Health (`68.6 / 83.0 × 100 ≈ 82.65%`) is explicitly labeled as an **estimate**.
 
+## Contemporaneous Cross-Application Comparison (`OmenDeck Linux` vs `OHMAN`)
+
+The original `8C78` contributor (`@Theclasspro1`) supplied a side-by-side screenshot showing **OmenDeck Linux** (`Cooling` view, `v0.1.0-beta.1` UI text) and **OHMAN** (`Performance` view) open simultaneously on the same machine. Before storing [8c78-omendeck-ohman-comparison-2027-01-01.png](validation-evidence/8c78-omendeck-ohman-comparison-2027-01-01.png), the image was visually audited for personal data (no usernames, hostnames, serials, UUIDs, notifications, or account details) and PNG `tEXt` metadata chunks (`Software`, `Creation Time` / local timezone) were stripped without altering image pixels.
+
+![Side-by-side comparison of OmenDeck Linux Cooling view and OHMAN Performance view on HP OMEN 8C78](validation-evidence/8c78-omendeck-ohman-comparison-2027-01-01.png)
+
+| Observation | Visibly Shown in OmenDeck Linux (`Cooling` view) | Visibly Shown in OHMAN (`Performance` view) | Tester-Reported Matching Reading |
+| --- | --- | --- | --- |
+| CPU temperature | *(not rendered in `Cooling` tab)* | `49°C` (top bar also shows `49`) | `49°C` |
+| GPU temperature | *(not rendered in `Cooling` tab)* | `41°C` | `41°C` |
+| Fan 1 / CPU fan | `hp / fan1_input`: **`2500 RPM`** | `CPU fan`: **`2500 rpm`** | `2500 RPM` |
+| Fan 2 / GPU fan | `hp / fan2_input`: **`2500 RPM`** | `GPU fan`: **`2500 rpm`** | `2500 RPM` |
+| Fan mode / `pwm1_enable` | `hp / pwm1_enable`: **`2`** (`Observed, unresolved — untouched`) | Fans: **`Auto`** | OHMAN showed `Auto` |
+| Platform profile | *(not shown in `Cooling` tab)* | `Performance` | — |
+| OHMAN verification banner | — | `"You're the first to try this on your laptop... we'll mark it verified."` | Confirms OHMAN itself has not marked `8C78` verified |
+
+### Strict Interpretive Boundaries
+
+- **Matching displayed values ≠ independently verified physical fan behaviour:** Two userspace apps displaying `2500 RPM` at the same moment shows contemporaneous agreement between their displayed readouts, **not** independent verification of physical rotor speed, fan RPM range, load response, or safe fan control. Both UIs may reflect the same underlying firmware/kernel telemetry path.
+- **No `OmenDeck` → `OHMAN` dependency:** OmenDeck Linux **never** opens, queries, calls, or depends on OHMAN or `/dev/ohman-wmi`. It reads only upstream Linux interfaces (`/sys/class/hwmon/*`, `/sys/class/platform-profile/*`, `/proc/*`, `/sys/class/power_supply/*`, and optional read-only `nvidia-smi`).
+- **`/dev/ohman-wmi` caveat preserved:** Because OHMAN was actively running during this comparison, independent `hp_wmi`-only fan RPM verification remains **unestablished**.
+- **`pwm1_enable = 2` remains unresolved:** OHMAN displaying `Auto` at the same time `hp / pwm1_enable` reads `2` is recorded strictly as a single-snapshot correlation, **not** authoritative proof of `pwm1_enable` semantics across `8C78` BIOS/kernel revisions.
+- **All hardware writes remain disabled:** Fan control, custom curves, `platform_profile` writes, and raw EC access remain `DisabledBySafety`. Note the screenshot shows `v0.1.0-beta.1` UI text (`Custom Fan Curves (Disabled — Unverified RPM)`); the `v0.1.1-beta.1` GUI check (including `Package id 0` in `Hardware` and `Est. Health` in `Battery`) is still pending.
+
 ## Remaining Physical Validation Needed
 
 1. Clean boot **without** `/dev/ohman-wmi` loaded to confirm `hp_wmi`-only fan RPM readback across idle and load states.
