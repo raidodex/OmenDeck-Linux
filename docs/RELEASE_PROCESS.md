@@ -27,10 +27,10 @@ Every OmenDeck Linux release must pass the Ubuntu 24.04 CI workflow (`.github/wo
 - Ensure `LICENSE` (MIT) remains clean of any GPL-copied code.
 - Attach `SHA256SUMS.txt` and clear release notes documenting what is read-only vs enabled, what was physically tested, and what remains unverified.
 
-## Current `0.1.2` Pre-release Status
+## Current `0.1.3` Pre-release Status
 
-- **Published beta:** [v0.1.2-beta.1](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.2-beta.1) (Pre-release, pinned to commit `716051ee6c60000ab0e4ada5c88c0b47f0075b09`, Ubuntu 24.04.5 LTS CI passed), consolidating default CLI diagnostic redaction, anomalous idle GPU power detection (`590.01 W` investigation), generalized non-`8C78` capability messages, multi-board synthetic fixtures, validation infrastructure, and the second physical `8C78` evidence snapshot.
-- **Earlier betas (preserved):** `v0.1.0-beta.1` and `v0.1.1-beta.1` remain unchanged on GitHub Releases.
-- **Single-machine disclosure:** Both physical `8C78` (`BIOS F.20`) snapshots were collected on the **same machine with `/dev/ohman-wmi` present**. Independent `hp_wmi`-only fan verification is not claimed. All write controls remain `DisabledBySafety`.
-- **Release notes & tester guide:** [RELEASE_NOTES_v0.1.2-beta.1.md](RELEASE_NOTES_v0.1.2-beta.1.md) and [BETA_TESTING.md](BETA_TESTING.md).
-- **Pending follow-up physical validation:** Independent `hp_wmi`-only fan verification (without `/dev/ohman-wmi`), idle-vs-load RPM sweep, remaining GUI tab screenshots (`GPU`, `Battery`, `Hardware`, `Diagnostics`, `Settings`), Wayland/X11 check, and reports from additional HP OMEN / Victus board IDs.
+- **Published beta:** [v0.1.3-beta.1](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.3-beta.1) (Pre-release, pinned to commit `d1fe7d90eb671ee1ac8108ad106cf78db4fcf7d1`, Ubuntu 24.04.5 LTS CI passed), adding `CycleCountStatus` / `cycles_display()` honest battery `cycle_count = 0` presentation per Linux `sysfs-class-power` ABI, recording Snapshot 3 and the redacted external HP battery diagnostic comparison (`590` vs sysfs `0`; `590` never substituted), and updating `SECURITY.md` reporting contact.
+- **Earlier betas (preserved):** `v0.1.0-beta.1`, `v0.1.1-beta.1`, and `v0.1.2-beta.1` remain unchanged on GitHub Releases.
+- **Single-machine disclosure:** All three physical `8C78` (`BIOS F.20`) snapshots were collected on the **same machine with `/dev/ohman-wmi` present**. Independent `hp_wmi`-only fan verification is not claimed. All write controls remain `DisabledBySafety`.
+- **Release notes & tester guide:** [RELEASE_NOTES_v0.1.3-beta.1.md](RELEASE_NOTES_v0.1.3-beta.1.md) and [BETA_TESTING.md](BETA_TESTING.md).
+- **Pending follow-up physical validation:** Independent `hp_wmi`-only fan verification (without `/dev/ohman-wmi`), idle-vs-load RPM sweep, ACPI `_BIX` dump to clarify `cycle_count = 0` vs external HP `590`, Wayland/X11 session note, and reports from additional HP OMEN / Victus board IDs.
