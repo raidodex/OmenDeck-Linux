@@ -21,10 +21,36 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// Validates and applies a typed JSON request under `root` using `SystemCommandRunner`.
+/// Validates and applies a typed JSON request under `root` using an absolute `/usr/bin/systemctl` runner.
 pub fn handle_request_json(raw_json: &[u8], root: &FsRoot, allow_writes: bool) -> HelperResponse {
-    let runner = SystemCommandRunner::new();
+    let runner = PrivilegedSystemctlRunner;
     handle_request_json_with_runner(raw_json, root, &runner, allow_writes)
+}
+
+/// Fixed-path runner inside the privileged helper so `$PATH` cannot spoof `systemctl`.
+#[derive(Debug, Clone, Copy)]
+struct PrivilegedSystemctlRunner;
+
+impl CommandRunner for PrivilegedSystemctlRunner {
+    fn run(
+        &self,
+        program: &str,
+        args: &[&str],
+    ) -> Result<omendeck_hardware::CommandOutput, OmenDeckError> {
+        if program != "systemctl" {
+            return Err(OmenDeckError::UnsafePath(format!(
+                "privileged helper refuses to execute '{program}'"
+            )));
+        }
+        let abs = if Path::new("/usr/bin/systemctl").is_file() {
+            "/usr/bin/systemctl"
+        } else if Path::new("/bin/systemctl").is_file() {
+            "/bin/systemctl"
+        } else {
+            return Err(OmenDeckError::Unavailable("systemctl".to_string()));
+        };
+        SystemCommandRunner::new().run(abs, args)
+    }
 }
 
 /// Fully injectable entry point for deterministic offline testing.
@@ -205,7 +231,7 @@ fn handle_set_platform_profile(
 
     let readback = match sysfs.read_trimmed(&profile_rel) {
         Ok(v) => v,
-        Err(e) => return map_err(action, Some(provider_display), Some(previous), e),
+        Err(e) => return post_write_readback_error(action, provider_display, previous, value, e),
     };
     let ok = readback == value;
     HelperResponse {
@@ -318,6 +344,21 @@ fn handle_set_fan_mode(
         }
     }
 
+    // Refuse entering Full Speed from an unrecognized/manual initial pwm1_enable mode,
+    // while still permitting Return to Auto (2) from any readable state for fail-safe recovery.
+    if mode == FanMode::FullSpeed && FanMode::from_pwm1_enable_raw(&previous).is_none() {
+        return err_resp(
+            action,
+            HelperErrorKind::InvalidRequest,
+            Some(provider_display),
+            Some(previous.clone()),
+            Some(previous.clone()),
+            format!(
+                "refused Full Speed from unexpected initial pwm1_enable='{previous}' (expected '2' Auto or '0' Full Speed); return to Auto (2) first"
+            ),
+        );
+    }
+
     let target_path = match sysfs.resolve_safe(&pwm_rel) {
         Ok(p) => p,
         Err(e) => return map_err(action, Some(provider_display), Some(previous), e),
@@ -348,7 +389,9 @@ fn handle_set_fan_mode(
 
     let readback = match sysfs.read_trimmed(&pwm_rel) {
         Ok(v) => v,
-        Err(e) => return map_err(action, Some(provider_display), Some(previous), e),
+        Err(e) => {
+            return post_write_readback_error(action, provider_display, previous, target_value, e)
+        }
     };
     let ok = readback == target_value;
     HelperResponse {
@@ -402,17 +445,32 @@ fn resolve_profile_provider(
             return Err(OmenDeckError::UnsafePath(rel.to_string()));
         }
         if is_valid_class_provider_dir(trimmed) {
-            // Confirm provider belongs to hp-wmi if `name` is present.
-            if let Ok(name) = sysfs.read_trimmed(&format!("{trimmed}/name")) {
-                if !name.eq_ignore_ascii_case("hp-wmi") {
-                    return Err(OmenDeckError::InvalidRequest(format!(
-                        "platform-profile provider '{trimmed}' has name '{name}', expected 'hp-wmi'"
-                    )));
-                }
+            // Fail closed: require `name` to exist and identify `hp-wmi`.
+            let name = sysfs
+                .read_trimmed(&format!("{trimmed}/name"))
+                .map_err(|e| {
+                    OmenDeckError::InvalidRequest(format!(
+                        "cannot verify provider identity for '{trimmed}/name': {e}"
+                    ))
+                })?;
+            if !name.eq_ignore_ascii_case("hp-wmi") {
+                return Err(OmenDeckError::InvalidRequest(format!(
+                    "platform-profile provider '{trimmed}' has name '{name}', expected 'hp-wmi'"
+                )));
             }
             return Ok((format!("{trimmed}/profile"), format!("{trimmed}/choices")));
         }
         if trimmed == "sys/firmware/acpi/platform_profile" || trimmed == "sys/firmware/acpi" {
+            let has_class_devices = sysfs
+                .read_dir_names("sys/class/platform-profile")
+                .map(|entries| entries.iter().any(|e| e.starts_with("platform-profile-")))
+                .unwrap_or(false);
+            if has_class_devices {
+                return Err(OmenDeckError::InvalidRequest(
+                    "legacy ACPI platform_profile fallback rejected while /sys/class/platform-profile devices exist"
+                        .to_string(),
+                ));
+            }
             return Ok((
                 "sys/firmware/acpi/platform_profile".to_string(),
                 "sys/firmware/acpi/platform_profile_choices".to_string(),
@@ -423,29 +481,26 @@ fn resolve_profile_provider(
         )));
     }
 
+    let mut has_class_devices = false;
     if let Ok(entries) = sysfs.read_dir_names("sys/class/platform-profile") {
-        let mut fallback: Option<String> = None;
         for entry in entries {
             if !entry.starts_with("platform-profile-") {
                 continue;
             }
+            has_class_devices = true;
             let base = format!("sys/class/platform-profile/{entry}");
             if let Ok(name) = sysfs.read_trimmed(&format!("{base}/name")) {
                 if name.eq_ignore_ascii_case("hp-wmi") {
                     return Ok((format!("{base}/profile"), format!("{base}/choices")));
                 }
-            } else if fallback.is_none() {
-                fallback = Some(base);
             }
-        }
-        if let Some(base) = fallback {
-            return Ok((format!("{base}/profile"), format!("{base}/choices")));
         }
     }
 
-    if sysfs
-        .exists_no_follow("sys/firmware/acpi/platform_profile")
-        .unwrap_or(false)
+    if !has_class_devices
+        && sysfs
+            .exists_no_follow("sys/firmware/acpi/platform_profile")
+            .unwrap_or(false)
     {
         return Ok((
             "sys/firmware/acpi/platform_profile".to_string(),
@@ -539,6 +594,26 @@ fn write_no_follow(path: &Path, value: &str, rel: &str) -> Result<(), OmenDeckEr
     file.write_all(value.as_bytes())?;
     file.flush()?;
     Ok(())
+}
+
+/// Builds a clear error when sysfs write completed but post-write readback could not confirm state.
+pub fn post_write_readback_error(
+    action: &str,
+    provider: String,
+    previous: String,
+    requested: &str,
+    err: OmenDeckError,
+) -> HelperResponse {
+    err_resp(
+        action,
+        HelperErrorKind::ReadbackMismatch,
+        Some(provider),
+        Some(previous),
+        None,
+        format!(
+            "Write of '{requested}' completed, but post-write readback failed ({err}); actual hardware state is unverified — check sysfs before retrying."
+        ),
+    )
 }
 
 fn map_err(

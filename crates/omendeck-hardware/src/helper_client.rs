@@ -16,16 +16,26 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 pub const HELPER_BINARY_PATH: &str = "/usr/libexec/omendeck-privileged-helper";
-pub const PKEXEC_BINARY: &str = "pkexec";
+pub const PKEXEC_BINARY: &str = "/usr/bin/pkexec";
 const MAX_RESPONSE_BYTES: u64 = 16 * 1024;
 const DEFAULT_HELPER_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Sends a typed request to the privileged helper through `pkexec` without blocking forever.
+/// Sends a typed request to the privileged helper through `/usr/bin/pkexec` without blocking forever.
 pub fn send_helper_request(req: &HelperRequest) -> HelperResponse {
     let action = match req {
         HelperRequest::SetPlatformProfile { .. } => "set_platform_profile",
         HelperRequest::SetFanMode { .. } => "set_fan_mode",
     };
+
+    if !Path::new(PKEXEC_BINARY).is_file() {
+        return err_response(
+            action,
+            HelperErrorKind::HelperMissing,
+            format!(
+                "Polkit launcher not installed at {PKEXEC_BINARY}. Install policykit-1 / pkexec."
+            ),
+        );
+    }
 
     if !Path::new(HELPER_BINARY_PATH).is_file() {
         return err_response(
@@ -99,6 +109,16 @@ pub fn run_pkexec_with_timeout(
         let _ = stdin.flush();
     }
 
+    // Drain stdout/stderr concurrently with bounded reads to prevent pipe-buffer deadlocks.
+    let stdout_handle = child
+        .stdout
+        .take()
+        .map(|pipe| thread::spawn(move || read_bounded(Some(pipe))));
+    let stderr_handle = child
+        .stderr
+        .take()
+        .map(|pipe| thread::spawn(move || read_bounded(Some(pipe))));
+
     let deadline = Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {
@@ -127,8 +147,12 @@ pub fn run_pkexec_with_timeout(
         }
     };
 
-    let stdout = read_bounded(child.stdout.take());
-    let stderr = read_bounded(child.stderr.take());
+    let stdout = stdout_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+    let stderr = stderr_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
     classify_process_result(action, status.code(), &stdout, &stderr)
 }
 

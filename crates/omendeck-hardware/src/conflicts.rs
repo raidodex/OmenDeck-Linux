@@ -233,21 +233,22 @@ fn query_systemd_unit(runner: &dyn CommandRunner, unit: &str) -> UnitCheck {
             let state = out.stdout.trim().to_ascii_lowercase();
             match state.as_str() {
                 "active" | "activating" | "reloading" => UnitCheck::Active(state),
-                "inactive" | "failed" | "deactivating" | "not-found" | "" => {
+                "inactive" | "failed" | "deactivating" | "not-found" => UnitCheck::Inactive,
+                "" => {
                     if out
                         .stderr
                         .to_ascii_lowercase()
                         .contains("could not be found")
-                        || state == "inactive"
-                        || state == "failed"
-                        || state == "not-found"
-                        || state == "deactivating"
+                        || matches!(out.status_code, Some(3) | Some(4))
                     {
                         UnitCheck::Inactive
                     } else if out.status_code == Some(0) {
                         UnitCheck::Active("active".to_string())
                     } else {
-                        UnitCheck::Inactive
+                        UnitCheck::Uncertain(format!(
+                            "Service '{unit}' check returned empty output (exit {:?}).",
+                            out.status_code
+                        ))
                     }
                 }
                 "unknown" => UnitCheck::Uncertain(format!(
@@ -258,7 +259,17 @@ fn query_systemd_unit(runner: &dyn CommandRunner, unit: &str) -> UnitCheck {
                 )),
             }
         }
-        Err(_) => UnitCheck::Inactive,
+        Err(omendeck_core::OmenDeckError::Unavailable(msg))
+            if msg.contains("command runner disabled") =>
+        {
+            UnitCheck::Inactive
+        }
+        Err(omendeck_core::OmenDeckError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+            UnitCheck::Inactive
+        }
+        Err(e) => UnitCheck::Uncertain(format!(
+            "Failed querying service '{unit}' ({e}); active state is uncertain."
+        )),
     }
 }
 

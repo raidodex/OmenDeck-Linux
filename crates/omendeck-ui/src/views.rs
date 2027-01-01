@@ -747,6 +747,14 @@ impl UiViews {
         }
     }
 
+    pub fn is_full_speed_active(&self) -> bool {
+        self.latest_snapshot
+            .borrow()
+            .as_ref()
+            .and_then(|s| s.pwm1_enable_raw.as_deref())
+            .is_some_and(|r| r.trim() == "0")
+    }
+
     pub fn mark_if_stale(&self, now_ms: u64, max_age_ms: u64) {
         let guard = self.latest_snapshot.borrow();
         let Some(snap) = guard.as_ref() else {
@@ -773,7 +781,8 @@ impl UiViews {
         );
         self.overview_banner.set_text(&banner_text);
 
-        // Overview conflict banner
+        // Overview conflict / active Full Speed banner
+        let full_speed_active = snap.pwm1_enable_raw.as_deref().map(str::trim) == Some("0");
         match snap.controller_audit.fan_status() {
             ControllerConflictStatus::ActiveFanConflict => {
                 let names: Vec<&str> = snap
@@ -805,6 +814,14 @@ impl UiViews {
                         "Potential external fan controller present ({}). Confirm it is inactive on the Cooling tab before changing fan mode.",
                         names.join(", ")
                     ),
+                    "od-banner-warn",
+                );
+                self.overview_conflict_banner.set_visible(true);
+            }
+            ControllerConflictStatus::Clear if full_speed_active => {
+                set_banner(
+                    &self.overview_conflict_banner,
+                    "Full Speed fan mode is ACTIVE (pwm1_enable = 0). Closing or crashing this app does not automatically restore Auto — select Return to Auto on the Cooling tab when finished.",
                     "od-banner-warn",
                 );
                 self.overview_conflict_banner.set_visible(true);
@@ -1063,6 +1080,14 @@ impl UiViews {
             .add_row("Control Gate", &snap.fan_control_reason);
         if let Some(rpm) = chart_rpm {
             self.fan_chart.push(rpm as f64);
+        }
+
+        if full_speed_active && !self.control_in_flight.get() {
+            set_banner(
+                &self.cooling_status_banner,
+                "Full Speed is ACTIVE (pwm1_enable = 0). Both fans may run loudly; hp-wmi does not revert on app close or crash. Click Return to Auto (pwm1_enable = 2) when done.",
+                "od-banner-warn",
+            );
         }
 
         self.sync_control_buttons(snap);

@@ -168,11 +168,66 @@ fn build_ui(app: &adw::Application) {
     });
     window.add_controller(key_ctrl);
 
-    // Stop worker and break timer cleanly when window closes (no post-destroy UI updates).
+    // Warn explicitly if closing while Full Speed (pwm1_enable = 0) is active, because
+    // upstream hp-wmi keeps Full Speed active via keep_alive_dwork after userspace exits.
     let closing = Rc::new(Cell::new(false));
+    let allow_close_full_speed = Rc::new(Cell::new(false));
     let closing_flag = Rc::clone(&closing);
+    let allow_close_ref = Rc::clone(&allow_close_full_speed);
+    let views_close = Rc::clone(&views);
     let worker_close = Rc::clone(&worker);
+    let win_close_ref = window.clone();
     window.connect_close_request(move |_| {
+        if views_close.is_full_speed_active() && !allow_close_ref.get() {
+            let dlg = gtk4::Window::builder()
+                .transient_for(&win_close_ref)
+                .modal(true)
+                .title("Full Speed Fan Mode Still Active")
+                .resizable(false)
+                .default_width(440)
+                .build();
+            let vbox = GtkBox::new(Orientation::Vertical, 14);
+            vbox.add_css_class("od-dialog-box");
+            let heading = Label::new(Some("Close while fans are at Full Speed?"));
+            heading.set_xalign(0.0);
+            heading.add_css_class("title-3");
+            let body = Label::new(Some(
+                "Hardware readback still shows pwm1_enable = 0 (Full Speed). Closing OmenDeck Linux does NOT automatically restore Auto (2). Return to Cooling and click Return to Auto first, or run 'omendeck-linux fan set auto' later.",
+            ));
+            body.set_wrap(true);
+            body.set_xalign(0.0);
+            body.add_css_class("dim-label");
+            let btns = GtkBox::new(Orientation::Horizontal, 10);
+            btns.set_halign(gtk4::Align::End);
+            let stay_btn = gtk4::Button::with_label("Stay Open");
+            let quit_btn = gtk4::Button::with_label("Close Anyway");
+            quit_btn.add_css_class("od-btn-danger");
+            btns.append(&stay_btn);
+            btns.append(&quit_btn);
+            vbox.append(&heading);
+            vbox.append(&body);
+            vbox.append(&btns);
+            dlg.set_child(Some(&vbox));
+
+            let dlg_stay = dlg.clone();
+            let nav_cool = nav_list.clone();
+            stay_btn.connect_clicked(move |_| {
+                if let Some(row) = nav_cool.row_at_index(2) {
+                    nav_cool.select_row(Some(&row));
+                }
+                dlg_stay.close();
+            });
+            let dlg_quit = dlg.clone();
+            let allow_flag = Rc::clone(&allow_close_ref);
+            let win_quit = win_close_ref.clone();
+            quit_btn.connect_clicked(move |_| {
+                allow_flag.set(true);
+                dlg_quit.close();
+                win_quit.close();
+            });
+            dlg.present();
+            return glib::Propagation::Stop;
+        }
         closing_flag.set(true);
         worker_close.stop();
         glib::Propagation::Proceed

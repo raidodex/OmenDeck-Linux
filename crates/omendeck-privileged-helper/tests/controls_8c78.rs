@@ -241,7 +241,7 @@ fn fan_auto_and_full_speed_mapping_plus_conflict_gates() -> TestResult {
 fn rejects_wrong_board_missing_sensors_missing_pwm_and_injection() -> TestResult {
     let ctl = MockSystemctl::default();
 
-    // Non-8C78 HP board rejected unconditionally.
+    // 1. Wrong board identity (HP / 8BCD) rejected.
     let wrong_board = build_8c78_root()?;
     write(wrong_board.path(), "sys/class/dmi/id/board_name", "8BCD\n")?;
     let r_b = handle_request_json_with_runner(
@@ -252,29 +252,71 @@ fn rejects_wrong_board_missing_sensors_missing_pwm_and_injection() -> TestResult
     );
     assert_eq!(r_b.error_kind, Some(HelperErrorKind::UnsupportedBoard));
 
-    // Zero fan2_input rejected.
-    let zero_fan = build_8c78_root()?;
-    write(zero_fan.path(), "sys/class/hwmon/hwmon11/fan2_input", "0\n")?;
-    let r_z = handle_request_json_with_runner(
-        br#"{"op":"set_fan_mode","mode":"full_speed"}"#,
-        &FsRoot::from_path(zero_fan.path()),
-        &ctl,
-        true,
-    );
-    assert_eq!(r_z.error_kind, Some(HelperErrorKind::InvalidRequest));
-
-    // Missing fan1_input rejected.
-    let miss_fan = build_8c78_root()?;
-    fs::remove_file(miss_fan.path().join("sys/class/hwmon/hwmon11/fan1_input"))?;
-    let r_mf = handle_request_json_with_runner(
+    // 2. Wrong hardware vendor (Other / 8C78) rejected.
+    let wrong_vendor = build_8c78_root()?;
+    write(
+        wrong_vendor.path(),
+        "sys/class/dmi/id/sys_vendor",
+        "Other\n",
+    )?;
+    let r_v = handle_request_json_with_runner(
         br#"{"op":"set_fan_mode","mode":"auto"}"#,
-        &FsRoot::from_path(miss_fan.path()),
+        &FsRoot::from_path(wrong_vendor.path()),
         &ctl,
         true,
     );
-    assert_eq!(r_mf.error_kind, Some(HelperErrorKind::Unavailable));
+    assert_eq!(r_v.error_kind, Some(HelperErrorKind::UnsupportedBoard));
 
-    // Missing pwm1_enable rejected.
+    // 3. Missing hp hwmon provider rejected.
+    let no_hwmon = build_8c78_root()?;
+    fs::remove_dir_all(no_hwmon.path().join("sys/class/hwmon/hwmon11"))?;
+    let r_nh = handle_request_json_with_runner(
+        br#"{"op":"set_fan_mode","mode":"auto"}"#,
+        &FsRoot::from_path(no_hwmon.path()),
+        &ctl,
+        true,
+    );
+    assert_eq!(r_nh.error_kind, Some(HelperErrorKind::Unavailable));
+
+    // 4. Implausible fan RPM values (0, negative, >20000, non-numeric) rejected.
+    for bad_rpm in ["0\n", "-100\n", "25000\n", "abc\n"] {
+        let bad_fan = build_8c78_root()?;
+        write(
+            bad_fan.path(),
+            "sys/class/hwmon/hwmon11/fan2_input",
+            bad_rpm,
+        )?;
+        let r_z = handle_request_json_with_runner(
+            br#"{"op":"set_fan_mode","mode":"full_speed"}"#,
+            &FsRoot::from_path(bad_fan.path()),
+            &ctl,
+            true,
+        );
+        assert_eq!(
+            r_z.error_kind,
+            Some(HelperErrorKind::InvalidRequest),
+            "expected InvalidRequest for RPM {bad_rpm:?}"
+        );
+    }
+
+    // 5. Missing fan1_input and missing fan2_input rejected.
+    for sensor in ["fan1_input", "fan2_input"] {
+        let miss_fan = build_8c78_root()?;
+        fs::remove_file(
+            miss_fan
+                .path()
+                .join(format!("sys/class/hwmon/hwmon11/{sensor}")),
+        )?;
+        let r_mf = handle_request_json_with_runner(
+            br#"{"op":"set_fan_mode","mode":"auto"}"#,
+            &FsRoot::from_path(miss_fan.path()),
+            &ctl,
+            true,
+        );
+        assert_eq!(r_mf.error_kind, Some(HelperErrorKind::Unavailable));
+    }
+
+    // 6. Missing pwm1_enable rejected.
     let miss_pwm = build_8c78_root()?;
     fs::remove_file(miss_pwm.path().join("sys/class/hwmon/hwmon11/pwm1_enable"))?;
     let r_mp = handle_request_json_with_runner(
@@ -285,7 +327,98 @@ fn rejects_wrong_board_missing_sensors_missing_pwm_and_injection() -> TestResult
     );
     assert_eq!(r_mp.error_kind, Some(HelperErrorKind::Unavailable));
 
-    // Oversize, unknown op, extra field, traversal, and wrong hwmon name all rejected.
+    // 7. Unexpected initial pwm1_enable (1 manual or 9) blocks FullSpeed, allows Auto recovery.
+    for weird_mode in ["1\n", "9\n"] {
+        let weird = build_8c78_root()?;
+        write(
+            weird.path(),
+            "sys/class/hwmon/hwmon11/pwm1_enable",
+            weird_mode,
+        )?;
+        let r_fs = handle_request_json_with_runner(
+            br#"{"op":"set_fan_mode","mode":"full_speed"}"#,
+            &FsRoot::from_path(weird.path()),
+            &ctl,
+            true,
+        );
+        assert!(!r_fs.ok);
+        assert_eq!(r_fs.error_kind, Some(HelperErrorKind::InvalidRequest));
+        let r_auto = handle_request_json_with_runner(
+            br#"{"op":"set_fan_mode","mode":"auto"}"#,
+            &FsRoot::from_path(weird.path()),
+            &ctl,
+            true,
+        );
+        assert!(r_auto.ok);
+        assert_eq!(r_auto.readback.as_deref(), Some("2"));
+    }
+
+    // 8. Active OHMAN process via /proc/<pid>/comm strictly blocks fan writes even with ack.
+    let ohman_proc = build_8c78_root()?;
+    write(ohman_proc.path(), "proc/4242/comm", "ohman-helper\n")?;
+    let r_proc = handle_request_json_with_runner(
+        br#"{"op":"set_fan_mode","mode":"full_speed","acknowledge_uncertain_controller":true}"#,
+        &FsRoot::from_path(ohman_proc.path()),
+        &ctl,
+        true,
+    );
+    assert!(!r_proc.ok);
+    assert_eq!(r_proc.error_kind, Some(HelperErrorKind::ControllerConflict));
+
+    // 9. Fail-closed provider check: missing `name` and legacy ACPI fallback while class exists.
+    let unnamed = build_8c78_root()?;
+    fs::remove_file(
+        unnamed
+            .path()
+            .join("sys/class/platform-profile/platform-profile-1/name"),
+    )?;
+    let r_un = handle_request_json_with_runner(
+        br#"{"op":"set_platform_profile","provider":"sys/class/platform-profile/platform-profile-1","value":"balanced"}"#,
+        &FsRoot::from_path(unnamed.path()),
+        &ctl,
+        true,
+    );
+    assert!(!r_un.ok);
+    assert_eq!(r_un.error_kind, Some(HelperErrorKind::InvalidRequest));
+    let r_leg = handle_request_json_with_runner(
+        br#"{"op":"set_platform_profile","provider":"sys/firmware/acpi/platform_profile","value":"balanced"}"#,
+        &FsRoot::from_path(unnamed.path()),
+        &ctl,
+        true,
+    );
+    assert!(!r_leg.ok);
+    assert_eq!(r_leg.error_kind, Some(HelperErrorKind::InvalidRequest));
+
+    // 10. Repeated fan-mode cycles preserve exact previous_value and readback on every step.
+    let rep = build_8c78_root()?;
+    let rroot = FsRoot::from_path(rep.path());
+    for (mode, prev, expected) in [
+        ("full_speed", "2", "0"),
+        ("auto", "0", "2"),
+        ("full_speed", "2", "0"),
+        ("auto", "0", "2"),
+    ] {
+        let req = format!(r#"{{"op":"set_fan_mode","mode":"{mode}","expected_raw":"{prev}"}}"#);
+        let res = handle_request_json_with_runner(req.as_bytes(), &rroot, &ctl, true);
+        assert!(res.ok, "{}", res.message);
+        assert_eq!(res.previous_value.as_deref(), Some(prev));
+        assert_eq!(res.readback.as_deref(), Some(expected));
+    }
+
+    // 11. Post-write readback failure reports ReadbackMismatch + unverified warning clearly.
+    let rb_err = omendeck_privileged_helper::post_write_readback_error(
+        "set_fan_mode",
+        "/sys/class/hwmon/hwmon11/pwm1_enable".to_string(),
+        "2".to_string(),
+        "0",
+        OmenDeckError::PermissionDenied("sys/class/hwmon/hwmon11/pwm1_enable".to_string()),
+    );
+    assert!(!rb_err.ok);
+    assert_eq!(rb_err.error_kind, Some(HelperErrorKind::ReadbackMismatch));
+    assert!(rb_err.message.contains("unverified"));
+    assert!(rb_err.message.contains("Write of '0' completed"));
+
+    // 12. Oversize, unknown op, extra field, traversal, and wrong hwmon name all rejected.
     let valid = build_8c78_root()?;
     let vroot = FsRoot::from_path(valid.path());
     let big = vec![b' '; MAX_REQUEST_BYTES + 1];

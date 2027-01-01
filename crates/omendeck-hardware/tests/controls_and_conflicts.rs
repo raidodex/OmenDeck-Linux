@@ -133,4 +133,39 @@ fn classifies_polkit_dismissal_denial_bad_exit_and_missing_binary() {
     );
     assert!(!missing.ok);
     assert_eq!(missing.error_kind, Some(HelperErrorKind::HelperMissing));
+
+    // Helper crash (SIGSEGV exit 139, signal kill None, truncated JSON stdout) never reports ok.
+    let segfault = classify_process_result("set_fan_mode", Some(139), "", "Segmentation fault");
+    assert!(!segfault.ok);
+    assert_eq!(segfault.error_kind, Some(HelperErrorKind::Io));
+
+    let killed = classify_process_result("set_platform_profile", None, "", "");
+    assert!(!killed.ok);
+    assert_eq!(killed.error_kind, Some(HelperErrorKind::Io));
+
+    let truncated = classify_process_result("set_fan_mode", Some(1), r#"{"ok":true,"act"#, "");
+    assert!(!truncated.ok);
+    assert_eq!(truncated.error_kind, Some(HelperErrorKind::Io));
+}
+
+#[test]
+fn systemctl_timeout_or_error_is_uncertain_not_inactive() -> TestResult {
+    #[derive(Debug)]
+    struct TimeoutSystemctl;
+    impl CommandRunner for TimeoutSystemctl {
+        fn run(&self, _program: &str, _args: &[&str]) -> Result<CommandOutput, OmenDeckError> {
+            Err(OmenDeckError::Unavailable(
+                "command timed out after 3000 ms".to_string(),
+            ))
+        }
+    }
+
+    let tmp = TempDir::new()?;
+    let sysfs = SafeSysfs::new(FsRoot::from_path(tmp.path()));
+    let audit = detect_controller_conflicts(&sysfs, &TimeoutSystemctl);
+    assert_eq!(
+        audit.fan_status(),
+        ControllerConflictStatus::UncertainPresence
+    );
+    Ok(())
 }
