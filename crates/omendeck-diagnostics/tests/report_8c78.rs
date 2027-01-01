@@ -70,3 +70,43 @@ fn diagnostic_report_formats_8c78_positive_rpm_battery_estimate_and_pending_cpu(
     assert!(plain.contains("Read-Only Fan RPM Observed; Control Disabled"));
     Ok(())
 }
+
+#[test]
+fn diagnostic_report_surfaces_gpu_power_unavailable_and_note(
+) -> Result<(), Box<dyn std::error::Error>> {
+    use omendeck_hardware::{CommandOutput, CommandRunner};
+
+    #[derive(Debug)]
+    struct AnomalyGpu;
+    impl CommandRunner for AnomalyGpu {
+        fn run(
+            &self,
+            program: &str,
+            _args: &[&str],
+        ) -> Result<CommandOutput, omendeck_core::OmenDeckError> {
+            if program == "nvidia-smi" {
+                Ok(CommandOutput {
+                    status_code: Some(0),
+                    stdout: "NVIDIA GeForce RTX 4060 Laptop GPU, 620.85.02, P0, 0, 11, 8188, 40.45, 590.01\n".to_string(),
+                    stderr: String::new(),
+                })
+            } else {
+                Err(omendeck_core::OmenDeckError::Unavailable(
+                    program.to_string(),
+                ))
+            }
+        }
+    }
+
+    let tmp = TempDir::new()?;
+    let mut collector = SnapshotCollector::new(FsRoot::from_path(tmp.path()));
+    let snap = collector.collect(&AnomalyGpu);
+    let report = DiagnosticReport::from_snapshot(snap, true);
+    let plain = report.format_plain();
+
+    assert!(plain.contains("power Unavailable"));
+    assert!(plain.contains("GPU note:"));
+    assert!(plain.contains("590.01 W"));
+    assert!(plain.contains("unavailable/uncertain"));
+    Ok(())
+}

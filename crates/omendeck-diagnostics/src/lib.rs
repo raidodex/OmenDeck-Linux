@@ -90,11 +90,16 @@ impl DiagnosticReport {
         }
 
         if let Some(gpu) = &s.gpu {
+            let pwr = gpu
+                .power_draw_w
+                .map(|w| format!("{w:.1} W"))
+                .unwrap_or_else(|| "Unavailable".to_string());
             out.push_str(&format!(
-                "GPU:      {} | driver {} | pstate {}\n",
+                "GPU:      {} | driver {} | pstate {} | power {}\n",
                 opt(&gpu.name),
                 opt(&gpu.driver_version),
                 opt(&gpu.pstate),
+                pwr,
             ));
             if let Some(note) = &gpu.note {
                 out.push_str(&format!("GPU note: {note}\n"));

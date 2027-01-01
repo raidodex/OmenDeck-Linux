@@ -33,7 +33,7 @@ sudo apt-get install -y \
 
 ```bash
 ./scripts/package.sh
-sudo apt-get install -y ./dist/omendeck-linux_0.1.1_amd64.deb
+sudo apt-get install -y ./dist/omendeck-linux_0.1.2_amd64.deb
 ```
 
 The package installs:

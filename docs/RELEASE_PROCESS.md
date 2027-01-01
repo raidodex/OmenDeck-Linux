@@ -27,11 +27,10 @@ Every OmenDeck Linux release must pass the Ubuntu 24.04 CI workflow (`.github/wo
 - Ensure `LICENSE` (MIT) remains clean of any GPL-copied code.
 - Attach `SHA256SUMS.txt` and clear release notes documenting what is read-only vs enabled, what was physically tested, and what remains unverified.
 
-## Current `0.1.1` Pre-release Status
+## Current `0.1.2` Pre-release Status
 
-- **Published beta:** [v0.1.1-beta.1](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.1-beta.1) (Pre-release, pinned to commit `e22ea38d07e7a6ed49323e2b6158dffb0f0de92b`, Ubuntu 24.04.5 LTS CI passed).
-- **Previous beta (preserved):** `v0.1.0-beta.1` remains unchanged on GitHub Releases.
-- **Included in `0.1.1` (`v0.1.1-beta.1`):** `omen8c78_rpm_observed` refinement, `coretemp` `Package id 0` selection fix, uncertain unlabeled `acpitz` annotations, explicit estimated battery health, missing `cycle_count` (`None`) test, clearer pending CPU sampling, capability matrix cleanup, and redacted fixture `tests/fixtures/8c78-physical-positive-rpm-bios-f20.json`.
-- **Single-machine disclosure:** First physical `8C78` (`BIOS F.20`) report came from **one machine with `/dev/ohman-wmi` present**. Independent `hp_wmi`-only fan verification is not claimed. All write controls remain `DisabledBySafety`.
-- **Release notes & tester guide:** [RELEASE_NOTES_v0.1.1-beta.1.md](RELEASE_NOTES_v0.1.1-beta.1.md) and [BETA_TESTING.md](BETA_TESTING.md).
-- **Pending follow-up physical validation:** Independent `hp_wmi`-only fan verification (without `/dev/ohman-wmi`), idle-vs-load RPM sweep, Wayland/X11 GUI check, and root-cause comparison against the earlier raw-`0` `8C78` report.
+- **Target release:** `v0.1.2-beta.1` (Pre-release, Ubuntu 24.04.5 LTS `amd64`), consolidating default CLI diagnostic redaction, anomalous idle GPU power detection (`590.01 W` investigation), generalized non-`8C78` capability messages, multi-board synthetic fixtures, validation infrastructure, and the second physical `8C78` evidence snapshot.
+- **Earlier betas (preserved):** `v0.1.0-beta.1` and `v0.1.1-beta.1` remain unchanged on GitHub Releases.
+- **Single-machine disclosure:** Both physical `8C78` (`BIOS F.20`) snapshots were collected on the **same machine with `/dev/ohman-wmi` present**. Independent `hp_wmi`-only fan verification is not claimed. All write controls remain `DisabledBySafety`.
+- **Release notes & tester guide:** [RELEASE_NOTES_v0.1.2-beta.1.md](RELEASE_NOTES_v0.1.2-beta.1.md) and [BETA_TESTING.md](BETA_TESTING.md).
+- **Pending follow-up physical validation:** Independent `hp_wmi`-only fan verification (without `/dev/ohman-wmi`), idle-vs-load RPM sweep, remaining GUI tab screenshots (`GPU`, `Battery`, `Hardware`, `Diagnostics`, `Settings`), Wayland/X11 check, and reports from additional HP OMEN / Victus board IDs.

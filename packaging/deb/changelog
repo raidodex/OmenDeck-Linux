@@ -1,3 +1,22 @@
+omendeck-linux (0.1.2) noble; urgency=medium
+
+  * Default CLI `omendeck-linux doctor` to redacted output (retaining
+    `--redact` compatibility and adding explicit `--unredacted` opt-out).
+  * Detect implausible idle NVIDIA GPU `power.draw` spikes (such as 590.01 W
+    at P0 / 0% / 40.45 C on the second physical 8C78 snapshot), marking
+    `power_draw_w` unavailable with the raw value preserved in `gpu.note`
+    across both GUI and CLI without clamping or inventing wattage.
+  * Reject out-of-range and malformed GPU `power.draw` values with explicit
+    diagnostic notes.
+  * Generalize non-8C78 capability messages and add reusable multiboard
+    synthetic fixture tests, compatibility matrix, validation protocol,
+    report template, GitHub issue form, and contributor acknowledgment.
+  * Record Snapshot 2 (v0.1.1, 2027-01-01T09:13:51Z) and OHMAN comparison
+    evidence; both physical snapshots had `/dev/ohman-wmi` present. All
+    hardware write controls remain disabled by safety policy.
+
+ -- Raido Dex <raido.dex@gmail.com>  Fri, 01 Jan 2027 09:35:00 +0000
+
 omendeck-linux (0.1.1) noble; urgency=medium
 
   * Refine board 8C78 classification to omen8c78_rpm_observed when positive

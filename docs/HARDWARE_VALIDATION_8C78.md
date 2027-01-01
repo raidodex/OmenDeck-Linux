@@ -59,7 +59,8 @@ Both PNGs were visually inspected for personal information (none present) and ha
 
 - **Command & parsing audit (`crates/omendeck-hardware/src/gpu.rs`):** `nvidia-smi` is invoked with `--query-gpu=name,driver_version,pstate,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits` (watts directly; zero scaling or unit conversion). Columns 3–6 align cleanly (`0%`, `11 MiB`, `8188 MiB`, `40.45 C`), and Snapshot 1 from the exact same laptop and driver (`620.85.02`, `P8`) parsed cleanly as `1.79 W`.
 - **Root-cause finding:** This is **not** a CSV parser or unit-conversion bug — it is a driver/firmware-reported `nvidia-smi` `power.draw` anomaly (observed in `P0` while utilization was `0%`, VRAM was `11 MiB`, and temperature was `40.45 C`; cannot be independently interpreted from a single snapshot). Previously, `gpu.rs` only applied a `0.0..=1000.0 W` bound, so `590.01 W` passed silently with `note: null`.
-- **Fix applied on `main` (post-`v0.1.1-beta.1`):** `gpu.rs` now treats `power.draw` as **`None` (unavailable/uncertain)** with an explicit `gpu.note` preserving the raw driver-reported wattage when either (a) outside `0–1000 W` / malformed, or (b) **`> 300 W` while utilization `<= 5%` and temperature `<= 55 C`**. Values are **never silently clamped or corrected**, legitimate high-load desktop wattages (e.g., `500 W` at `98%` / `78 C`) stay intact, and `omendeck-diagnostics` plain output now prints `GPU note:`.
+- **Fix applied for `v0.1.2-beta.1`:** `gpu.rs` now treats `power.draw` as **`None` (unavailable/uncertain)** with an explicit `gpu.note` preserving the raw driver-reported wattage when either (a) outside `0–1000 W` / malformed, or (b) **`> 300 W` while utilization `<= 5%` and temperature `<= 55 C`**. Values are **never silently clamped or corrected**, legitimate high-load desktop wattages (e.g., `500 W` at `98%` / `78 C`) stay intact, and `omendeck-diagnostics` plain output now displays `power Unavailable` + `GPU note:` consistently with the GUI.
+- **Presence caveat across both snapshots:** Both Snapshot 1 (`v0.1.0`) and Snapshot 2 (`v0.1.1`) were captured on the same single `8C78` machine while **`/dev/ohman-wmi` was present**; independent `hp_wmi`-only fan verification is not claimed.
 
 ### Scope & Caveats
 
@@ -113,10 +114,10 @@ The original `8C78` contributor (`@Theclasspro1`) supplied a side-by-side screen
 
 ## Step-by-Step Read-Only Checklist (For Additional Testers)
 
-1. **Install `.deb` (`0.1.1` beta candidate):**
+1. **Install `.deb` (`0.1.2` beta):**
    ```bash
    sha256sum -c SHA256SUMS.txt
-   sudo apt-get install -y ./omendeck-linux_0.1.1_amd64.deb
+   sudo apt-get install -y ./omendeck-linux_0.1.2_amd64.deb
    ```
    Confirm `systemctl is-enabled omendeck-helper.service || true` prints `disabled` or `not-found`.
 2. **Hardware Identification (CLI, no `sudo`):**

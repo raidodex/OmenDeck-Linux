@@ -35,6 +35,11 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.2" date="2027-01-01">
+      <description>
+        <p>Consolidated beta update adding default CLI diagnostic redaction, anomalous idle NVIDIA GPU power detection (no silent clamping), generalized non-8C78 capability messages, hardware compatibility/validation infrastructure, and the second physical 8C78 evidence snapshot. All hardware write controls remain disabled.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2027-01-01">
       <description>
         <p>Beta update incorporating findings from the first physical HP OMEN 16-wf1xxx (8C78, BIOS F.20) report: read-only omen8c78_rpm_observed classification, CPU Package id 0 selection fix, uncertain low acpitz annotations, explicit estimated battery health, and clearer pending CPU sampling. All hardware write controls remain disabled.</p>

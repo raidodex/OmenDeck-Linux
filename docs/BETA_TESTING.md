@@ -1,12 +1,12 @@
-# Beta Testing & Validation Guide (`v0.1.1-beta.1`)
+# Beta Testing & Validation Guide (`v0.1.2-beta.1`)
 
 Thank you for helping validate **OmenDeck Linux**! This guide is written for Ubuntu 24.04 LTS users — no compiler or Rust toolchain is required to test the `.deb` package.
 
 > [!NOTE]
-> **`v0.1.1-beta.1` is a read-only-first release candidate** incorporating the findings from the first physical HP OMEN `8C78` (BIOS `F.20`) diagnostic report. Fan control, custom fan curves, platform-profile writes, and raw EC access remain intentionally **disabled**. The app never modifies firmware, BIOS, EC registers, kernel modules, or `/sys` permissions.
+> **`v0.1.2-beta.1` is a read-only-first pre-release** consolidating findings from two physical HP OMEN `8C78` (BIOS `F.20`) diagnostic reports, including default CLI redaction and detection of implausible idle GPU `power.draw` spikes. Fan control, custom fan curves, platform-profile writes, and raw EC access remain intentionally **disabled**. The app never modifies firmware, BIOS, EC registers, kernel modules, or `/sys` permissions.
 
 > [!IMPORTANT]
-> **Download:** Get `omendeck-linux_0.1.1_amd64.deb` and `SHA256SUMS.txt` directly from the [v0.1.1-beta.1 GitHub Pre-release](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.1-beta.1). The previous `v0.1.0-beta.1` release remains available unchanged.
+> **Download:** Get `omendeck-linux_0.1.2_amd64.deb` and `SHA256SUMS.txt` directly from the [v0.1.2-beta.1 GitHub Pre-release](https://github.com/raidodex/OmenDeck-Linux/releases/tag/v0.1.2-beta.1). Earlier betas (`v0.1.0-beta.1`, `v0.1.1-beta.1`) remain available unchanged.
 
 ## 1. System Requirements
 
@@ -19,25 +19,25 @@ Thank you for helping validate **OmenDeck Linux**! This guide is written for Ubu
 
 ```bash
 mkdir -p ~/omendeck-beta && cd ~/omendeck-beta
-curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.1-beta.1/omendeck-linux_0.1.1_amd64.deb
-curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.1-beta.1/SHA256SUMS.txt
+curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.2-beta.1/omendeck-linux_0.1.2_amd64.deb
+curl -fsSLO https://github.com/raidodex/OmenDeck-Linux/releases/download/v0.1.2-beta.1/SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt
 ```
 
 Confirm the output is exactly:
 
 ```text
-omendeck-linux_0.1.1_amd64.deb: OK
+omendeck-linux_0.1.2_amd64.deb: OK
 ```
 
 *(Checksum verification confirms file integrity against the CI build output; it does not replace reviewing the source code.)*
 
-## 3. Install & Launch (Upgrade Safely From `0.1.0`)
+## 3. Install & Launch (Upgrade Safely From `0.1.0` / `0.1.1`)
 
-Install (or upgrade in place from `0.1.0`):
+Install (or upgrade in place):
 
 ```bash
-sudo apt install ./omendeck-linux_0.1.1_amd64.deb
+sudo apt install ./omendeck-linux_0.1.2_amd64.deb
 ```
 
 Confirm the version and that the optional helper service remains disabled:
@@ -57,7 +57,7 @@ Launch the desktop app as your **normal user** (do **not** use `sudo`):
 
 *(Inside a VM or without GPU acceleration, launch with `GSK_RENDERER=cairo omendeck-linux-gui`.)*
 
-## 4. Targeted `v0.1.1-beta.1` Validation Checklist (Especially HP OMEN `8C78`)
+## 4. Targeted `v0.1.2-beta.1` Validation Checklist (Especially HP OMEN `8C78`)
 
 Press **`Ctrl+1`** through **`Ctrl+8`** (or click the sidebar) to check each view:
 

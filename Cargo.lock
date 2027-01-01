@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "omendeck-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clap",
  "omendeck-diagnostics",
@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "omendeck-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -615,7 +615,7 @@ dependencies = [
 
 [[package]]
 name = "omendeck-diagnostics"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "omendeck-core",
  "omendeck-hardware",
@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "omendeck-hardware"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "omendeck-core",
  "serde",
@@ -636,7 +636,7 @@ dependencies = [
 
 [[package]]
 name = "omendeck-privileged-helper"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "omendeck-core",
  "omendeck-hardware",
@@ -647,7 +647,7 @@ dependencies = [
 
 [[package]]
 name = "omendeck-ui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gtk4",
  "libadwaita",
