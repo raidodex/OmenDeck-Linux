@@ -3,7 +3,7 @@
 A lightweight, safety-first hardware monitoring, diagnostics, and board-allowlisted control utility for **HP OMEN and Victus** laptops on Linux, built by **Raido Dex** in **Rust** with **GTK4** and **Libadwaita**.
 
 > [!IMPORTANT]
-> **Current Experimental Pre-Release (`v0.2.0-beta.2`):** Supersedes `v0.2.0-beta.1` and is built from the safety branch (`fix/8c78-fan-safety-lock`, commit `384cf8edd8cb7a7abce82a9b1ddcbef8e907c12e`).
+> **Current Experimental Pre-Release (`v0.2.0-beta.2`):** Supersedes `v0.2.0-beta.1` and is built from the safety branch (`fix/8c78-fan-safety-lock`, commit `f7ce7d24530242d56421d0aa4f9a209cf6dbef15`).
 > - **Application version (`omendeck-linux --version`):** `0.2.0`
 > - **Debian package version (`dpkg-query`):** `0.2.0+beta.2` (Ubuntu 24.04 LTS `amd64`)
 > - **ALL fan-mode writes are temporarily disabled by safety (`DisabledBySafety`).** Both `Full Speed` (`pwm1_enable = 0`) and explicit `Auto` (`pwm1_enable = 2`) writes are rejected unconditionally across the GUI, CLI, and privileged helper pending validated safe restoration of the HP firmware automatic fan curve.
@@ -62,9 +62,9 @@ Physical validation data comes from **one machine** (**HP OMEN 16-wf1xxx, board 
 
 Inspection of Ubuntu `linux-hwe-7.0` (`7.0.0-56.56~24.04.1`) and upstream mainline `hp-wmi.c` found that writing `pwm1_enable = 2` (`Auto`) on `8C78` sends `0x10`, `0x27 {0}`, `0x10`, `0x27 {0}`, and `0x2E {0, 0}`, lacks `hp_wmi_fan_speed_auto_reapply()` (and mainline does not assign `8C78` to that path), and reads back cached `priv->mode` rather than live EC confirmation. Related `0x2E {0, 0}` / `0 RPM` freezes are documented on other HP boards (`8C58`, `8A3D`). The existing automatic HP firmware fan curve remains outside OmenDeck's control until safe restoration is validated.
 
-## Verification (`v0.2.0-beta.2`, Commit `384cf8e`)
+## Verification (`v0.2.0-beta.2`, Commit `f7ce7d2`)
 
-Verified in Ubuntu 24.04.5 LTS CI ([run 53282026150](https://github.com/raidodex/OmenDeck-Linux/actions/runs/53282026150)):
+Verified in Ubuntu 24.04.5 LTS CI ([run 53290951713](https://github.com/raidodex/OmenDeck-Linux/actions/runs/53290951713)):
 - Repository hygiene check (`112` tracked files), `cargo fmt`, debug & release builds, `--all-features` Clippy (`-D warnings`), and RustSec `cargo audit`.
 - **55 workspace tests passed / 0 failed**, doc tests passed (`0` failed), and **`14/14` `preinst` safeguard tests** passed.
 - `dpkg --compare-versions 0.2.0+beta.2` verified `> 0.2.0`, `> 0.1.3`, `< 0.2.1`, `< 0.3.0`.
