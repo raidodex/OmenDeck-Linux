@@ -11,19 +11,33 @@ Thank you for helping expand safe, evidence-backed Linux hardware support for HP
 5. **Bug fixes:** Fix reproducible telemetry parsing, UI honesty, or packaging bugs with minimal targeted diffs and regression tests.
 6. **Pull requests:** Open focused PRs against `main` describing the problem, evidence, verification output, and confirming all safety boundaries remain intact.
 
+## Contributor Workflow
+
+1. **Feature branches:** Create a focused branch from `main` (or fork the repository) for each change — do not push directly to `main` or publish releases without maintainer coordination.
+2. **Pull requests:** Open a PR against `main` with a clear summary, scope, test output, and confirmation that safety gates remain intact.
+3. **Code review:** All PRs require code review before merging.
+4. **Physical validation for hardware-facing changes:** Changes that affect hardware discovery, `hwmon`/sensor parsing, `platform_profile` handling, or control allowlists require redacted physical hardware evidence (in addition to synthetic fixture tests) before merging or enabling behavior on any board.
+
+Good starter areas include Linux telemetry parsing, `hwmon` edge cases, synthetic hardware compatibility fixtures, documentation, and diagnostics.
+
 ## Safety Constraints (Non-Negotiable)
 
-Contributors must **never** enable or introduce any of the following without explicit multi-boot physical verification, documented failsafes, and maintainer sign-off:
+In `v0.2.0-beta.2`, `platform_profile` writes are enabled **only** for the explicitly allowlisted HP OMEN `8C78` through `omendeck-privileged-helper` and Polkit (`auth_admin_keep`). CLI profile switching has passed physical validation on one `8C78` (`BIOS F.20`) machine; **GUI profile switching remains pending separate physical validation**.
 
-- Fan-control writes, max-fan toggles, or custom fan curves.
-- Live `platform_profile` writes from the CLI or GUI (keep `DisabledBySafety`).
-- Raw Embedded Controller (EC) or undocumented WMI mailbox access.
-- Custom DKMS kernel modules or blacklisting/replacing `hp_wmi`.
-- Direct opens or ioctls against `/dev/ohman-wmi` (stat-only presence check only).
-- Running the GTK4 GUI as root (`sudo` / `pkexec`).
-- Interpreting raw `pwm1_enable` values without independent upstream evidence.
-- Marking read-only telemetry as write support, or inferring compatibility for an entire HP model family from one board.
-- Adding analytics, telemetry uploads, or disabling default report redaction.
+Contributors must follow these rules:
+
+- **Preserve the existing allowlisted `8C78` `platform_profile` implementation.**
+- **Do not extend profile-write support to additional boards** without source-level review, automated tests, physical hardware validation, and maintainer approval.
+- **Do not bypass existing DMI checks, provider validation, privileged-helper restrictions, or Polkit authorization.**
+- **Do not claim GUI physical validation** for profile switching until separately established.
+- **Keep fan-control writes unconditionally disabled** (`Full Speed` and explicit `Auto` remain disabled by safety; no max-fan toggles).
+- **Raw Embedded Controller (EC) / undocumented WMI mailbox writes and custom fan curves remain prohibited.**
+- No custom DKMS kernel modules and no blacklisting/replacing `hp_wmi`.
+- No direct opens or ioctls against `/dev/ohman-wmi` (stat-only presence check only).
+- Never run the GTK4 GUI as root (`sudo` / `pkexec`).
+- Do not interpret raw `pwm1_enable` values without independent upstream evidence.
+- Do not mark read-only telemetry as write support, or infer compatibility for an entire HP model family from one board.
+- Do not add analytics, telemetry uploads, or disable default report redaction.
 
 ## Building & Testing Locally
 
