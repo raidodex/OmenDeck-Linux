@@ -99,14 +99,23 @@ jobs:
         run: |
           V_CARGO="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
           V_DEB="$(sed -n 's/^Version: \(.*\)/\1/p' packaging/deb/control | head -n1)"
+          V_APP_SH="$(sed -n 's/^APP_VERSION="\([^"]*\)"/\1/p' scripts/package.sh | head -n1)"
           V_SH="$(sed -n 's/^VERSION="\([^"]*\)"/\1/p' scripts/package.sh | head -n1)"
-          test "$V_CARGO" = "$V_DEB"
-          test "$V_CARGO" = "$V_SH"
+          test "$V_CARGO" = "$V_APP_SH"
+          test "$V_DEB" = "$V_SH"
+          dpkg --compare-versions "$V_DEB" gt "0.2.0"
           dpkg --compare-versions "$V_DEB" gt "0.1.3"
-          grep -q "version=\"$V_CARGO\"" packaging/appstream/io.github.raidodex.OmenDeckLinux.metainfo.xml
+          dpkg --compare-versions "$V_DEB" lt "0.2.1"
+          dpkg --compare-versions "$V_DEB" lt "0.3.0"
+          echo "DPKG_COMPARE_OK: $V_DEB > 0.2.0, > 0.1.3, < 0.2.1, < 0.3.0"
+          grep -q "version=\"$V_DEB\"" packaging/appstream/io.github.raidodex.OmenDeckLinux.metainfo.xml
           head -n1 packaging/deb/changelog | grep -q "($V_DEB)"
-          head -n1 packaging/man/omendeck-linux.1 | grep -q "OmenDeck Linux $V_DEB"
-          head -n1 packaging/man/omendeck-linux-gui.1 | grep -q "OmenDeck Linux $V_DEB"
+          head -n1 packaging/man/omendeck-linux.1 | grep -q "OmenDeck Linux $V_CARGO"
+          head -n1 packaging/man/omendeck-linux-gui.1 | grep -q "OmenDeck Linux $V_CARGO"
+      - name: Test maintainer scripts and preinst safeguard
+        run: |
+          sh -n packaging/deb/preinst packaging/deb/postinst packaging/deb/prerm
+          bash scripts/test-preinst.sh
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --locked
@@ -119,13 +128,44 @@ jobs:
       - name: Build, inspect, and lint .deb package
         run: |
           ./scripts/package.sh
-          dpkg-deb --info dist/omendeck-linux_0.2.0_amd64.deb
-          dpkg-deb --contents dist/omendeck-linux_0.2.0_amd64.deb
+          DEB_FILE="dist/omendeck-linux_0.2.0+beta.2_amd64.deb"
+          dpkg-deb --info "$DEB_FILE"
+          dpkg-deb --contents "$DEB_FILE"
           cat dist/SHA256SUMS.txt
-          lintian --no-tag-display-limit dist/omendeck-linux_0.2.0_amd64.deb
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          lintian --no-tag-display-limit "$DEB_FILE"
+      - name: Verify upgrade from 0.2.0 to 0.2.0+beta.2 via APT
+        run: |
+          STUB_DIR="$(mktemp -d)"
+          trap 'rm -rf "$STUB_DIR" "$STUB_DIR.deb"' EXIT
+          mkdir -p "$STUB_DIR/DEBIAN"
+          cat > "$STUB_DIR/DEBIAN/control" <<'EOF'
+          Package: omendeck-linux
+          Version: 0.2.0
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Raido Dex <raido.dex@gmail.com>
+          Description: Upgrade-path stub representing prior 0.2.0 package
+          EOF
+          dpkg-deb --build --root-owner-group "$STUB_DIR" "$STUB_DIR.deb"
+          sudo apt-get install -y "$STUB_DIR.deb"
+          test "$(dpkg-query -W -f='${Version}' omendeck-linux)" = "0.2.0"
+          sudo apt-get install -y ./dist/omendeck-linux_0.2.0+beta.2_amd64.deb
+          test "$(dpkg-query -W -f='${Version}' omendeck-linux)" = "0.2.0+beta.2"
+          test "$(omendeck-linux --version)" = "omendeck-linux 0.2.0"
+          echo "UPGRADE_PATH_OK=0.2.0->0.2.0+beta.2"
       - name: Install .deb and run Xvfb GTK4 GUI smoke test (all 8 views + close)
         run: |
-          sudo apt-get install -y ./dist/omendeck-linux_0.2.0_amd64.deb
+          test "$(dpkg-query -W -f='${Version}' omendeck-linux)" = "0.2.0+beta.2"
+          if omendeck-linux fan set auto 2>/dev/null; then
+            echo "error: installed omendeck-linux must refuse fan set auto" >&2
+            exit 1
+          fi
+          if omendeck-linux fan set full-speed 2>/dev/null; then
+            echo "error: installed omendeck-linux must refuse fan set full-speed" >&2
+            exit 1
+          fi
           omendeck-linux --help >/dev/null
           test -x /usr/bin/omendeck-linux-gui
           test -x /usr/libexec/omendeck-privileged-helper
@@ -208,9 +248,9 @@ jobs:
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
-          name: omendeck-linux-0.2.0-ubuntu24.04-amd64
+          name: omendeck-linux-0.2.0+beta.2-ubuntu24.04-amd64
           path: |
-            dist/omendeck-linux_0.2.0_amd64.deb
+            dist/omendeck-linux_0.2.0+beta.2_amd64.deb
             dist/SHA256SUMS.txt
       - name: Upload Xvfb GUI smoke screenshots
         if: always()

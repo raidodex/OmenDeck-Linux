@@ -1,3 +1,20 @@
+omendeck-linux (0.2.0+beta.2) noble; urgency=medium
+
+  * Safety update superseding v0.2.0-beta.1 (app version 0.2.0, Debian
+    package version 0.2.0+beta.2 > 0.2.0 and < 0.2.1):
+  * Disable both Full Speed (pwm1_enable=0) and explicit Auto (pwm1_enable=2)
+    fan-mode writes across UI, TelemetryWorker, CLI, snapshot eligibility, and
+    omendeck-privileged-helper until safe restoration of HP firmware's
+    automatic fan curve is validated on 8C78 BIOS F.20.
+  * Add read-only preinst safeguard refusing install/upgrade when an hp hwmon
+    device currently reports pwm1_enable=0 (PWM_MODE_MAX).
+  * Preserve read-only fan RPM telemetry (fan get), pwm1_enable observation,
+    and HP OMEN 8C78 platform-profile switching (Eco / Balanced / Performance).
+  * Add unit, integration, and preinst safeguard tests covering fail-closed
+    fan rejection and intact profile/telemetry behaviour.
+
+ -- Raido Dex <raido.dex@gmail.com>  Sat, 02 Jan 2027 08:50:00 +0000
+
 omendeck-linux (0.2.0) noble; urgency=medium
 
   * Candidate release (branch feat/8c78-hardware-controls — pending physical

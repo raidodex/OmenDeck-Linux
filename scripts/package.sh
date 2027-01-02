@@ -4,7 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-VERSION="0.2.0"
+APP_VERSION="0.2.0"
+VERSION="0.2.0+beta.2"
 ARCH="amd64"
 PKG_NAME="omendeck-linux_${VERSION}_${ARCH}"
 STAGE_DIR="$ROOT_DIR/dist/$PKG_NAME"
@@ -38,6 +39,7 @@ mkdir -p \
     "$STAGE_DIR/usr/share/icons/hicolor/scalable/apps"
 
 install -m 0644 packaging/deb/control "$STAGE_DIR/DEBIAN/control"
+install -m 0755 packaging/deb/preinst "$STAGE_DIR/DEBIAN/preinst"
 install -m 0755 packaging/deb/postinst "$STAGE_DIR/DEBIAN/postinst"
 install -m 0755 packaging/deb/prerm "$STAGE_DIR/DEBIAN/prerm"
 
@@ -78,4 +80,4 @@ DEB_PATH="$ROOT_DIR/dist/${PKG_NAME}.deb"
 dpkg-deb --build --root-owner-group "$STAGE_DIR" "$DEB_PATH"
 
 (cd "$ROOT_DIR/dist" && sha256sum "${PKG_NAME}.deb" > SHA256SUMS.txt)
-echo "[package] Built $DEB_PATH and dist/SHA256SUMS.txt"
+echo "[package] Built $DEB_PATH (app $APP_VERSION, deb $VERSION) and dist/SHA256SUMS.txt"

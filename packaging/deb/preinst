@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+# Read-only upgrade safety gate: refuse installing or upgrading to the
+# safety-locked build (which disables both Full Speed and explicit Auto writes)
+# if an HP hwmon device currently reports pwm1_enable=0 (PWM_MODE_MAX).
+case "${1:-}" in
+    install|upgrade)
+        if [ -d /sys/class/hwmon ]; then
+            for d in /sys/class/hwmon/hwmon*; do
+                [ -r "$d/name" ] || continue
+                name="$(tr -d '[:space:]' < "$d/name" 2>/dev/null || true)"
+                [ "$name" = "hp" ] || continue
+                [ -r "$d/pwm1_enable" ] || continue
+                mode="$(head -c 16 "$d/pwm1_enable" 2>/dev/null | tr -d '[:space:]' || true)"
+                if [ "$mode" = "0" ]; then
+                    cat >&2 <<EOF
+error: refusing to install/upgrade omendeck-linux while $d/pwm1_enable is 0 (Full Speed / PWM_MODE_MAX).
+This safety update disables both Full Speed and explicit Auto fan writes, so upgrading now would remove OmenDeck's own Auto recovery command while kernel hp-wmi may still hold Full Speed.
+Note: pwm1_enable=0 may have been set by OmenDeck 0.2.0-beta.1 or another tool.
+Before retrying this installation:
+  1. Exit Full Speed if you have a previously validated recovery method (do not use unvalidated writes).
+  2. Otherwise save your work, shut down / power off briefly, and boot fresh (hp-wmi resets its cached mode on init, though cold power-off avoids relying on warm-reboot EC state).
+  3. Confirm $d/pwm1_enable no longer reads 0, then re-run apt install.
+EOF
+                    exit 1
+                fi
+            done
+        fi
+        ;;
+esac
+
+exit 0

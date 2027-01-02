@@ -1,5 +1,5 @@
 Package: omendeck-linux
-Version: 0.2.0
+Version: 0.2.0+beta.2
 Section: utils
 Priority: optional
 Architecture: amd64
@@ -7,7 +7,8 @@ Maintainer: Raido Dex <raido.dex@gmail.com>
 Depends: libc6, libgtk-4-1, libadwaita-1-0, libglib2.0-0t64 | libglib2.0-0, libcairo2, libgcc-s1
 Recommends: polkitd, pkexec
 Homepage: https://omendeck.vercel.app
-Description: Lightweight, read-only-first HP OMEN hardware diagnostics for Linux
- OmenDeck Linux monitors DMI identity, hwmon temperatures, platform-profile
- state, battery health, and optional NVIDIA GPU info without custom DKMS
- drivers or an always-on root daemon.
+Description: Lightweight HP OMEN diagnostics and gated 8C78 profile controls for Linux
+ OmenDeck Linux monitors DMI identity, hwmon temperatures, fan RPM telemetry,
+ platform-profile state, battery health, and optional NVIDIA GPU info without
+ custom DKMS drivers or an always-on root daemon. Includes Polkit-gated 8C78
+ platform-profile switching; fan-mode writes remain disabled for safety.
