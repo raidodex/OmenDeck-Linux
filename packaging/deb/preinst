@@ -19,9 +19,9 @@ error: refusing to install/upgrade omendeck-linux while $d/pwm1_enable is 0 (Ful
 This safety update disables both Full Speed and explicit Auto fan writes, so upgrading now would remove OmenDeck's own Auto recovery command while kernel hp-wmi may still hold Full Speed.
 Note: pwm1_enable=0 may have been set by OmenDeck 0.2.0-beta.1 or another tool.
 Before retrying this installation:
-  1. Exit Full Speed if you have a previously validated recovery method (do not use unvalidated writes).
-  2. Otherwise save your work, shut down / power off briefly, and boot fresh (hp-wmi resets its cached mode on init, though cold power-off avoids relying on warm-reboot EC state).
-  3. Confirm $d/pwm1_enable no longer reads 0, then re-run apt install.
+  1. Do not force-bypass dpkg, do not write pwm1_enable=2 manually, and do not run unvalidated EC or WMI commands.
+  2. Do not assume a reboot or cold power-off guarantees safe EC automatic fan-curve restoration; that behavior is not verified for this board and BIOS.
+  3. Keep your current package installed, record the read-only output of 'omendeck-linux fan get' and which tool may have set pwm1_enable=0, and retry 'apt install' only after $d/pwm1_enable no longer reads 0.
 EOF
                     exit 1
                 fi
