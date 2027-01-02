@@ -29,6 +29,8 @@ jobs:
           rustfmt --version
           cargo clippy --version
           cargo audit --version
+      - name: Check repository hygiene
+        run: bash scripts/check-repo-hygiene.sh
       - run: cargo fmt --all -- --check
       - run: cargo build --locked
       - run: cargo check --all-targets --locked
