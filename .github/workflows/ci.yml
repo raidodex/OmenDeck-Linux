@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", "fix/**"]
   pull_request:
   workflow_dispatch:
 
@@ -64,7 +64,17 @@ jobs:
             exit 1
           fi
           if ./target/release/omendeck-linux profile set balanced; then
-            echo "error: profile set must refuse writes in v0.1" >&2
+            echo "error: profile set must refuse writes on non-8C78 CI runner" >&2
+            exit 1
+          fi
+          FAN_AUTO_ERR="$(./target/release/omendeck-linux fan set auto 2>&1 || true)"
+          printf '%s\n' "$FAN_AUTO_ERR" | grep -Fq "Fan control temporarily disabled: safe restoration of the HP firmware automatic fan curve has not been validated for this board and BIOS."
+          if ./target/release/omendeck-linux fan set auto; then
+            echo "error: fan set auto must stay blocked" >&2
+            exit 1
+          fi
+          if ./target/release/omendeck-linux fan set full-speed; then
+            echo "error: fan set full-speed must stay blocked" >&2
             exit 1
           fi
 

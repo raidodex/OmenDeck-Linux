@@ -13,6 +13,9 @@ use std::fmt;
 /// Hard cap on JSON request payload size accepted by `omendeck-privileged-helper`.
 pub const MAX_REQUEST_BYTES: usize = 1024;
 
+/// Shared fail-closed diagnostic reason while `8C78` fan-mode writes are disabled.
+pub const FAN_CONTROL_SAFETY_HOLD_REASON: &str = "Fan control temporarily disabled: safe restoration of the HP firmware automatic fan curve has not been validated for this board and BIOS.";
+
 /// Strictly allowlisted DMI board gate for initial hardware write controls.
 pub fn is_confirmed_8c78_identity(sys_vendor: Option<&str>, board_name: Option<&str>) -> bool {
     let is_hp = sys_vendor

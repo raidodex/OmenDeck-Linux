@@ -16,13 +16,13 @@ use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::{
     accessible, pango::WrapMode, Align, Box as GtkBox, Button, CheckButton, Grid, Label,
-    Orientation, PolicyType, ScrolledWindow, SpinButton, Switch, Window,
+    Orientation, PolicyType, ScrolledWindow, SpinButton, Switch,
 };
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use omendeck_core::{
     CapabilityStatus, ControllerConflictStatus, FanMode, FanReading, HelperRequest, HelperResponse,
-    PlatformProfileOption, Settings,
+    PlatformProfileOption, Settings, FAN_CONTROL_SAFETY_HOLD_REASON,
 };
 use omendeck_diagnostics::DiagnosticReport;
 use omendeck_hardware::HardwareSnapshot;
@@ -237,10 +237,10 @@ impl UiViews {
         perf_box.append(&perf_group);
         stack.add_named(&perf_page, Some("performance"));
 
-        // 3. Cooling (Real Auto=2 / Full Speed=0 for 8C78 with conflict protection & confirmation)
+        // 3. Cooling (read-only RPM & pwm1_enable; writes temporarily disabled for safety)
         let (cool_page, cool_box) = make_page(
             "Cooling",
-            "Shared pwm1_enable control (Auto = 2, Full Speed = 0) on confirmed HP OMEN 8C78 — does not control CPU and GPU fans independently",
+            "Read-only hwmon fan RPM and pwm1_enable observation (fan mode writes temporarily disabled for safety)",
         );
 
         let cooling_conflict_banner = make_banner("", "od-banner-warn");
@@ -281,10 +281,7 @@ impl UiViews {
         fan_btn_row.append(&fan_btn_full_speed);
         cool_box.append(&fan_btn_row);
 
-        let cooling_status_banner = make_banner(
-            "Manual PWM (pwm1_enable = 1), pwm1 sliders, custom fan curves, and per-fan independent controls are intentionally excluded.",
-            "od-banner",
-        );
+        let cooling_status_banner = make_banner(FAN_CONTROL_SAFETY_HOLD_REASON, "od-banner-warn");
         cool_box.append(&cooling_status_banner);
 
         let cooling_group = adw::PreferencesGroup::builder()
@@ -359,12 +356,12 @@ impl UiViews {
         add_row(
             &scope_group,
             "Implemented (8C78 Only, via Polkit)",
-            "Platform profile (Eco / Balanced / Performance) and shared fan mode (Auto=2 / Full Speed=0).",
+            "Platform profile switching (Eco / Balanced / Performance).",
         );
         add_row(
             &scope_group,
-            "Explicitly Excluded",
-            "Manual PWM (1), custom fan curves, per-fan control, battery charge thresholds, Adaptive Battery Optimizer switching, keyboard RGB, GPU MUX, CPU/GPU power limits, raw EC writes.",
+            "Temporarily Disabled / Excluded",
+            "Fan mode writes (Auto / Full Speed — safe firmware restoration unvalidated), manual PWM (1), custom fan curves, per-fan control, battery charge thresholds, Adaptive Battery Optimizer switching, keyboard RGB, GPU MUX, CPU/GPU power limits, raw EC writes.",
         );
         hw_box.append(&scope_group);
         stack.add_named(&hw_page, Some("hardware"));
@@ -580,101 +577,35 @@ impl UiViews {
             });
         }
 
-        // Wire acknowledgement checkbox to refresh fan buttons strictly from snapshot eligibility.
+        // Wire acknowledgement checkbox — fan buttons stay unconditionally disabled during safety hold.
         {
-            let snap_ref = Rc::clone(&latest_snapshot);
-            let inflight = Rc::clone(&control_in_flight);
             let b_auto = fan_btn_auto.clone();
             let b_max = fan_btn_full_speed.clone();
-            let ack = cooling_ack_check.clone();
-            cooling_ack_check.connect_toggled(move |chk| {
-                let guard = snap_ref.borrow();
-                let Some(snap) = guard.as_ref() else {
-                    b_auto.set_sensitive(false);
-                    b_max.set_sensitive(false);
-                    return;
-                };
-                let can_act = can_enable_fan_buttons(snap, chk.is_active(), inflight.get());
-                b_auto.set_sensitive(can_act);
-                b_max.set_sensitive(can_act);
-                let _ = ack.is_active();
+            cooling_ack_check.connect_toggled(move |_| {
+                b_auto.set_sensitive(false);
+                b_max.set_sensitive(false);
             });
         }
 
-        // Wire Auto (pwm1_enable = 2) button directly — safe return to firmware automatic control.
+        // Fail-closed click handlers: never queue SetFanMode even if triggered programmatically.
         {
-            let snap_ref = Rc::clone(&latest_snapshot);
-            let worker_ref = Rc::clone(&worker);
-            let inflight = Rc::clone(&control_in_flight);
-            let ack = cooling_ack_check.clone();
             let status_lbl = cooling_status_banner.clone();
-            let b_eco = perf_btn_eco.clone();
-            let b_bal = perf_btn_balanced.clone();
-            let b_perf = perf_btn_performance.clone();
-            let f_auto = fan_btn_auto.clone();
-            let f_max = fan_btn_full_speed.clone();
             fan_btn_auto.connect_clicked(move |_| {
-                if inflight.get() {
-                    return;
-                }
-                let (hwmon_device, expected_raw) = {
-                    let guard = snap_ref.borrow();
-                    let Some(s) = guard.as_ref() else {
-                        return;
-                    };
-                    (s.hp_hwmon_dir.clone(), s.pwm1_enable_raw.clone())
-                };
-                let req = HelperRequest::SetFanMode {
-                    hwmon_device,
-                    mode: FanMode::Auto,
-                    expected_raw,
-                    acknowledge_uncertain_controller: ack.is_active(),
-                };
-                if worker_ref.send_control(req) {
-                    inflight.set(true);
-                    b_eco.set_sensitive(false);
-                    b_bal.set_sensitive(false);
-                    b_perf.set_sensitive(false);
-                    f_auto.set_sensitive(false);
-                    f_max.set_sensitive(false);
-                    set_banner(
-                        &status_lbl,
-                        "Requesting Auto fan mode (pwm1_enable = 2) via Polkit — awaiting authentication and readback...",
-                        "od-banner",
-                    );
-                }
+                set_banner(
+                    &status_lbl,
+                    FAN_CONTROL_SAFETY_HOLD_REASON,
+                    "od-banner-warn",
+                );
             });
         }
-
-        // Wire Full Speed (pwm1_enable = 0) with explicit confirmation warning modal.
         {
-            let parent = parent_window.clone();
-            let snap_ref = Rc::clone(&latest_snapshot);
-            let worker_ref = Rc::clone(&worker);
-            let inflight = Rc::clone(&control_in_flight);
-            let ack = cooling_ack_check.clone();
+            let _ = parent_window;
             let status_lbl = cooling_status_banner.clone();
-            let b_eco = perf_btn_eco.clone();
-            let b_bal = perf_btn_balanced.clone();
-            let b_perf = perf_btn_performance.clone();
-            let f_auto = fan_btn_auto.clone();
-            let f_max = fan_btn_full_speed.clone();
             fan_btn_full_speed.connect_clicked(move |_| {
-                if inflight.get() {
-                    return;
-                }
-                show_full_speed_confirm_dialog(
-                    &parent,
-                    Rc::clone(&snap_ref),
-                    Rc::clone(&worker_ref),
-                    Rc::clone(&inflight),
-                    ack.clone(),
-                    status_lbl.clone(),
-                    b_eco.clone(),
-                    b_bal.clone(),
-                    b_perf.clone(),
-                    f_auto.clone(),
-                    f_max.clone(),
+                set_banner(
+                    &status_lbl,
+                    FAN_CONTROL_SAFETY_HOLD_REASON,
+                    "od-banner-warn",
                 );
             });
         }
@@ -821,7 +752,7 @@ impl UiViews {
             ControllerConflictStatus::Clear if full_speed_active => {
                 set_banner(
                     &self.overview_conflict_banner,
-                    "Full Speed fan mode is ACTIVE (pwm1_enable = 0). Closing or crashing this app does not automatically restore Auto — select Return to Auto on the Cooling tab when finished.",
+                    "Full Speed fan mode is ACTIVE (pwm1_enable = 0), set externally. OmenDeck fan writes are temporarily disabled for safety; save work and reboot if fans remain stuck at Full Speed.",
                     "od-banner-warn",
                 );
                 self.overview_conflict_banner.set_visible(true);
@@ -1034,13 +965,14 @@ impl UiViews {
                 set_banner(
                     &self.cooling_conflict_banner,
                     &format!(
-                        "Warning: potential external controller indicator detected ({}). Active state could not be conclusively confirmed (OmenDeck Linux never accesses /dev/ohman-wmi). Check the acknowledgement box below before changing fan mode.",
+                        "Warning: potential external controller indicator detected ({}). OmenDeck Linux never accesses /dev/ohman-wmi, and fan writes remain temporarily disabled.",
                         names.join(", ")
                     ),
                     "od-banner-warn",
                 );
                 self.cooling_conflict_banner.set_visible(true);
-                self.cooling_ack_check.set_visible(true);
+                self.cooling_ack_check.set_visible(false);
+                self.cooling_ack_check.set_active(false);
             }
             ControllerConflictStatus::Clear => {
                 self.cooling_conflict_banner.set_visible(false);
@@ -1085,7 +1017,15 @@ impl UiViews {
         if full_speed_active && !self.control_in_flight.get() {
             set_banner(
                 &self.cooling_status_banner,
-                "Full Speed is ACTIVE (pwm1_enable = 0). Both fans may run loudly; hp-wmi does not revert on app close or crash. Click Return to Auto (pwm1_enable = 2) when done.",
+                &format!(
+                    "Full Speed is ACTIVE (pwm1_enable = 0), set externally. {FAN_CONTROL_SAFETY_HOLD_REASON} Reboot if fans remain stuck at Full Speed."
+                ),
+                "od-banner-warn",
+            );
+        } else {
+            set_banner(
+                &self.cooling_status_banner,
+                FAN_CONTROL_SAFETY_HOLD_REASON,
                 "od-banner-warn",
             );
         }
@@ -1383,106 +1323,8 @@ fn short_fan_label(reading: FanReading) -> String {
     }
 }
 
-fn can_enable_fan_buttons(snap: &HardwareSnapshot, acknowledged: bool, inflight: bool) -> bool {
-    if inflight || !snap.fan_control_eligible {
-        return false;
-    }
-    match snap.controller_audit.fan_status() {
-        ControllerConflictStatus::Clear => true,
-        ControllerConflictStatus::UncertainPresence => acknowledged,
-        ControllerConflictStatus::ActiveFanConflict => false,
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn show_full_speed_confirm_dialog(
-    parent: &adw::ApplicationWindow,
-    snap_ref: Rc<RefCell<Option<HardwareSnapshot>>>,
-    worker_ref: Rc<TelemetryWorker>,
-    inflight: Rc<Cell<bool>>,
-    ack: CheckButton,
-    status_lbl: Label,
-    b_eco: Button,
-    b_bal: Button,
-    b_perf: Button,
-    f_auto: Button,
-    f_max: Button,
-) {
-    let dialog = Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title("Confirm Full Speed Fan Mode")
-        .resizable(false)
-        .default_width(440)
-        .build();
-
-    let vbox = GtkBox::new(Orientation::Vertical, 14);
-    vbox.add_css_class("od-dialog-box");
-
-    let heading = Label::new(Some("Switch both fans to Full Speed?"));
-    heading.set_xalign(0.0);
-    heading.add_css_class("title-3");
-    vbox.append(&heading);
-
-    let body = Label::new(Some(
-        "This writes 0 to the shared hp/pwm1_enable interface via Polkit. Both CPU and GPU fans may run loudly at maximum speed until you select Return to Auto (pwm1_enable = 2). Do you want to continue?",
-    ));
-    body.set_wrap(true);
-    body.set_wrap_mode(WrapMode::WordChar);
-    body.set_xalign(0.0);
-    body.add_css_class("dim-label");
-    vbox.append(&body);
-
-    let btn_box = GtkBox::new(Orientation::Horizontal, 10);
-    btn_box.set_halign(Align::End);
-
-    let cancel_btn = Button::with_label("Cancel");
-    let confirm_btn = Button::with_label("Confirm Full Speed");
-    confirm_btn.add_css_class("od-btn-danger");
-    btn_box.append(&cancel_btn);
-    btn_box.append(&confirm_btn);
-    vbox.append(&btn_box);
-
-    dialog.set_child(Some(&vbox));
-
-    let dlg_cancel = dialog.clone();
-    cancel_btn.connect_clicked(move |_| dlg_cancel.close());
-
-    let dlg_ok = dialog.clone();
-    confirm_btn.connect_clicked(move |_| {
-        dlg_ok.close();
-        if inflight.get() {
-            return;
-        }
-        let (hwmon_device, expected_raw) = {
-            let guard = snap_ref.borrow();
-            let Some(s) = guard.as_ref() else {
-                return;
-            };
-            (s.hp_hwmon_dir.clone(), s.pwm1_enable_raw.clone())
-        };
-        let req = HelperRequest::SetFanMode {
-            hwmon_device,
-            mode: FanMode::FullSpeed,
-            expected_raw,
-            acknowledge_uncertain_controller: ack.is_active(),
-        };
-        if worker_ref.send_control(req) {
-            inflight.set(true);
-            b_eco.set_sensitive(false);
-            b_bal.set_sensitive(false);
-            b_perf.set_sensitive(false);
-            f_auto.set_sensitive(false);
-            f_max.set_sensitive(false);
-            set_banner(
-                &status_lbl,
-                "Requesting Full Speed fan mode (pwm1_enable = 0) via Polkit — awaiting authentication and readback...",
-                "od-banner-warn",
-            );
-        }
-    });
-
-    dialog.present();
+fn can_enable_fan_buttons(_snap: &HardwareSnapshot, _acknowledged: bool, _inflight: bool) -> bool {
+    false
 }
 
 fn make_control_btn(label: &str, a11y: &str) -> Button {
@@ -1550,4 +1392,43 @@ fn add_row(group: &adw::PreferencesGroup, title: &str, subtitle: &str) {
         .subtitle(glib::markup_escape_text(subtitle))
         .build();
     group.add(&row);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use omendeck_core::{BoardClassification, CapabilityRegistry, ControllerAudit, SystemIdentity};
+
+    #[test]
+    fn fan_buttons_remain_disabled_even_if_snapshot_claims_eligible() {
+        let snap = HardwareSnapshot {
+            timestamp_ms: 0,
+            identity: SystemIdentity {
+                sys_vendor: Some("HP".to_string()),
+                board_name: Some("8C78".to_string()),
+                ..SystemIdentity::default()
+            },
+            board_classification: BoardClassification::Omen8c78RpmObserved,
+            cpu: Default::default(),
+            memory: Default::default(),
+            gpu: None,
+            batteries: Vec::new(),
+            platform_profiles: Vec::new(),
+            hwmon_sensors: Vec::new(),
+            pwm1_enable_raw: Some("2".to_string()),
+            hp_wmi_loaded: true,
+            ohman_wmi_device_present: false,
+            hp_hwmon_dir: Some("hwmon7".to_string()),
+            profile_control_eligible: true,
+            profile_control_reason: String::new(),
+            fan_control_eligible: true,
+            fan_control_reason: String::new(),
+            controller_audit: ControllerAudit::default(),
+            capabilities: CapabilityRegistry::new(),
+            notes: Vec::new(),
+        };
+        assert!(!can_enable_fan_buttons(&snap, false, false));
+        assert!(!can_enable_fan_buttons(&snap, true, false));
+        assert!(!can_enable_fan_buttons(&snap, true, true));
+    }
 }

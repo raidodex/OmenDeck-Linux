@@ -1,5 +1,7 @@
 use clap::{Parser, Subcommand};
-use omendeck_core::{FanMode, HelperRequest, PlatformProfileOption};
+use omendeck_core::{
+    FanMode, HelperRequest, PlatformProfileOption, FAN_CONTROL_SAFETY_HOLD_REASON,
+};
 use omendeck_diagnostics::DiagnosticReport;
 use omendeck_hardware::helper_client::send_helper_request;
 use omendeck_hardware::{FsRoot, NoopCommandRunner, SnapshotCollector, SystemCommandRunner};
@@ -58,7 +60,7 @@ enum Commands {
         #[command(subcommand)]
         action: ProfileAction,
     },
-    /// Inspect or switch HP OMEN 8C78 fan mode (Auto=2 / Full Speed=0 only via Polkit).
+    /// Inspect HP OMEN fan RPM and raw pwm1_enable (mode writes temporarily disabled for safety).
     Fan {
         #[command(subcommand)]
         action: FanAction,
@@ -83,10 +85,10 @@ enum FanAction {
         #[arg(long)]
         sysfs_root: Option<PathBuf>,
     },
-    /// Set fan mode on confirmed HP OMEN 8C78 (auto|full-speed). Never sets manual mode (1).
+    /// Disabled by safety hold: rejects both Auto and Full Speed without calling pkexec.
     Set {
         mode: String,
-        /// Explicitly acknowledge uncertain external controller presence (active conflicts stay blocked).
+        /// Retained for CLI compatibility; fan writes remain unconditionally disabled.
         #[arg(long)]
         acknowledge_uncertain_controller: bool,
     },
@@ -294,37 +296,10 @@ fn main() -> ExitCode {
                 println!("reason: {}", s.fan_control_reason);
                 ExitCode::SUCCESS
             }
-            FanAction::Set {
-                mode,
-                acknowledge_uncertain_controller,
-            } => {
-                let Some(fan_mode) = FanMode::from_user_str(&mode) else {
-                    eprintln!(
-                        "Invalid fan mode '{mode}'. Supported options: auto (2), full-speed (0). Manual mode (1) is disallowed."
-                    );
-                    return ExitCode::FAILURE;
-                };
-                let snap = collect(None);
-                if !snap.fan_control_eligible {
-                    eprintln!("{}", snap.fan_control_reason);
-                    return ExitCode::FAILURE;
-                }
-                let resp = send_helper_request(&HelperRequest::SetFanMode {
-                    hwmon_device: snap.hp_hwmon_dir,
-                    mode: fan_mode,
-                    expected_raw: snap.pwm1_enable_raw,
-                    acknowledge_uncertain_controller,
-                });
-                if let Some(rb) = &resp.readback {
-                    println!("readback: {rb}");
-                }
-                if resp.ok {
-                    println!("{}", resp.message);
-                    ExitCode::SUCCESS
-                } else {
-                    eprintln!("Error: {}", resp.message);
-                    ExitCode::FAILURE
-                }
+            FanAction::Set { .. } => {
+                // Fail-closed: never invoke collect(), pkexec, or the privileged helper for fan writes.
+                eprintln!("{FAN_CONTROL_SAFETY_HOLD_REASON}");
+                ExitCode::FAILURE
             }
         },
     }

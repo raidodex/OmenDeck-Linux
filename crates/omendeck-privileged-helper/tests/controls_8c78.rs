@@ -3,7 +3,9 @@
 //! Synthetic tests validate logic and safety boundaries only — they do NOT constitute
 //! physical hardware control validation.
 
-use omendeck_core::{HelperErrorKind, OmenDeckError, MAX_REQUEST_BYTES};
+use omendeck_core::{
+    HelperErrorKind, OmenDeckError, FAN_CONTROL_SAFETY_HOLD_REASON, MAX_REQUEST_BYTES,
+};
 use omendeck_hardware::{CommandOutput, CommandRunner, FsRoot};
 use omendeck_privileged_helper::handle_request_json_with_runner;
 use std::collections::BTreeMap;
@@ -168,77 +170,77 @@ fn profile_switching_allowlist_readback_and_provider_selection() -> TestResult {
 }
 
 #[test]
-fn fan_auto_and_full_speed_mapping_plus_conflict_gates() -> TestResult {
+fn fan_writes_fail_closed_for_both_modes_without_touching_sysfs() -> TestResult {
     let tmp = build_8c78_root()?;
     let root = FsRoot::from_path(tmp.path());
     let ctl = MockSystemctl::default();
+    let pwm_path = tmp.path().join("sys/class/hwmon/hwmon11/pwm1_enable");
+    let before_bytes = fs::read(&pwm_path)?;
 
-    // Full Speed writes "0" and verifies readback.
-    let max_req = br#"{"op":"set_fan_mode","mode":"full_speed","expected_raw":"2"}"#;
-    let r1 = handle_request_json_with_runner(max_req, &root, &ctl, true);
-    assert!(r1.ok, "{}", r1.message);
-    assert_eq!(
-        r1.provider.as_deref(),
-        Some("/sys/class/hwmon/hwmon11/pwm1_enable")
-    );
-    assert_eq!(r1.previous_value.as_deref(), Some("2"));
-    assert_eq!(r1.readback.as_deref(), Some("0"));
+    // Both Full Speed and Auto must be rejected even with allow_writes=true and clear conflicts.
+    for req in [
+        br#"{"op":"set_fan_mode","mode":"full_speed","expected_raw":"2"}"#.as_slice(),
+        br#"{"op":"set_fan_mode","mode":"auto","expected_raw":"2"}"#.as_slice(),
+        br#"{"op":"set_fan_mode","mode":"full_speed","acknowledge_uncertain_controller":true}"#
+            .as_slice(),
+        br#"{"op":"set_fan_mode","mode":"auto","acknowledge_uncertain_controller":true}"#
+            .as_slice(),
+        br#"{"op":"set_fan_mode","hwmon_device":"hwmon11","mode":"full_speed"}"#.as_slice(),
+        br#"{"op":"set_fan_mode","hwmon_device":"hwmon11","mode":"auto"}"#.as_slice(),
+    ] {
+        let resp = handle_request_json_with_runner(req, &root, &ctl, true);
+        assert!(!resp.ok, "expected refusal for {req:?}");
+        assert_eq!(resp.error_kind, Some(HelperErrorKind::DisabledBySafety));
+        assert_eq!(resp.message, FAN_CONTROL_SAFETY_HOLD_REASON);
+        assert_eq!(resp.readback, None);
+        assert_eq!(fs::read(&pwm_path)?, before_bytes);
+    }
 
-    // Concurrent pwm1_enable mismatch rejected.
-    let stale_req = br#"{"op":"set_fan_mode","mode":"auto","expected_raw":"2"}"#;
-    let r_stale = handle_request_json_with_runner(stale_req, &root, &ctl, true);
-    assert!(!r_stale.ok);
-    assert_eq!(r_stale.error_kind, Some(HelperErrorKind::ConcurrentChange));
-    assert_eq!(r_stale.readback.as_deref(), Some("0"));
+    // Even when pwm1_enable is "0" (Full Speed set externally) or "1" (manual), helper does not write.
+    for initial in ["0\n", "1\n", "9\n"] {
+        write(tmp.path(), "sys/class/hwmon/hwmon11/pwm1_enable", initial)?;
+        let resp = handle_request_json_with_runner(
+            br#"{"op":"set_fan_mode","mode":"auto","acknowledge_uncertain_controller":true}"#,
+            &root,
+            &ctl,
+            true,
+        );
+        assert!(!resp.ok);
+        assert_eq!(resp.error_kind, Some(HelperErrorKind::DisabledBySafety));
+        assert_eq!(resp.message, FAN_CONTROL_SAFETY_HOLD_REASON);
+        assert_eq!(fs::read_to_string(&pwm_path)?, initial);
+    }
 
-    // Auto writes "2" and verifies readback.
-    let auto_req = br#"{"op":"set_fan_mode","mode":"auto","expected_raw":"0"}"#;
-    let r2 = handle_request_json_with_runner(auto_req, &root, &ctl, true);
-    assert!(r2.ok, "{}", r2.message);
-    assert_eq!(r2.readback.as_deref(), Some("2"));
+    // Manual mode (1) and pwm1 targets remain strictly disallowed by schema.
+    for bad in [
+        br#"{"op":"set_fan_mode","mode":"manual"}"#.as_slice(),
+        br#"{"op":"set_fan_mode","mode":"1"}"#.as_slice(),
+    ] {
+        assert_eq!(
+            handle_request_json_with_runner(bad, &root, &ctl, true).error_kind,
+            Some(HelperErrorKind::InvalidRequest)
+        );
+    }
 
-    // Manual mode (1) and pwm1 targets are strictly disallowed by schema.
-    let manual = br#"{"op":"set_fan_mode","mode":"manual"}"#;
-    assert_eq!(
-        handle_request_json_with_runner(manual, &root, &ctl, true).error_kind,
-        Some(HelperErrorKind::InvalidRequest)
-    );
-    let numeric_one = br#"{"op":"set_fan_mode","mode":"1"}"#;
-    assert_eq!(
-        handle_request_json_with_runner(numeric_one, &root, &ctl, true).error_kind,
-        Some(HelperErrorKind::InvalidRequest)
-    );
-
-    // Uncertain /dev/ohman-wmi indicator requires explicit acknowledgement.
+    // Even with /dev/ohman-wmi present or ohman-helper active, safety hold returns DisabledBySafety
+    // with zero sysfs writes.
     write(tmp.path(), "dev/ohman-wmi", "")?;
-    let unack = br#"{"op":"set_fan_mode","mode":"full_speed"}"#;
-    let r_unack = handle_request_json_with_runner(unack, &root, &ctl, true);
-    assert!(!r_unack.ok);
-    assert_eq!(
-        r_unack.error_kind,
-        Some(HelperErrorKind::AcknowledgementRequired)
-    );
-    assert_eq!(
-        fs::read_to_string(tmp.path().join("sys/class/hwmon/hwmon11/pwm1_enable"))?.trim(),
-        "2"
-    );
-
-    let ack =
-        br#"{"op":"set_fan_mode","mode":"full_speed","acknowledge_uncertain_controller":true}"#;
-    let r_ack = handle_request_json_with_runner(ack, &root, &ctl, true);
-    assert!(r_ack.ok);
-    assert_eq!(r_ack.readback.as_deref(), Some("0"));
-
-    // Active competing fan controller strictly blocks writes even WITH acknowledgement!
     let conflict_ctl = MockSystemctl::with_active("ohman-helper.service");
-    let r_blk = handle_request_json_with_runner(ack, &root, &conflict_ctl, true);
+    let r_blk = handle_request_json_with_runner(
+        br#"{"op":"set_fan_mode","mode":"full_speed","acknowledge_uncertain_controller":true}"#,
+        &root,
+        &conflict_ctl,
+        true,
+    );
     assert!(!r_blk.ok);
-    assert_eq!(r_blk.error_kind, Some(HelperErrorKind::ControllerConflict));
+    assert_eq!(r_blk.error_kind, Some(HelperErrorKind::DisabledBySafety));
+    assert_eq!(r_blk.message, FAN_CONTROL_SAFETY_HOLD_REASON);
+    assert_eq!(fs::read_to_string(&pwm_path)?, "9\n");
     Ok(())
 }
 
 #[test]
-fn rejects_wrong_board_missing_sensors_missing_pwm_and_injection() -> TestResult {
+fn rejects_wrong_board_injection_and_preserves_readback_error_contract() -> TestResult {
     let ctl = MockSystemctl::default();
 
     // 1. Wrong board identity (HP / 8BCD) rejected.
@@ -267,7 +269,7 @@ fn rejects_wrong_board_missing_sensors_missing_pwm_and_injection() -> TestResult
     );
     assert_eq!(r_v.error_kind, Some(HelperErrorKind::UnsupportedBoard));
 
-    // 3. Missing hp hwmon provider rejected.
+    // 3. Missing hp hwmon / bad RPM / missing pwm1_enable still never write on fan requests.
     let no_hwmon = build_8c78_root()?;
     fs::remove_dir_all(no_hwmon.path().join("sys/class/hwmon/hwmon11"))?;
     let r_nh = handle_request_json_with_runner(
@@ -276,96 +278,10 @@ fn rejects_wrong_board_missing_sensors_missing_pwm_and_injection() -> TestResult
         &ctl,
         true,
     );
-    assert_eq!(r_nh.error_kind, Some(HelperErrorKind::Unavailable));
+    assert_eq!(r_nh.error_kind, Some(HelperErrorKind::DisabledBySafety));
+    assert_eq!(r_nh.message, FAN_CONTROL_SAFETY_HOLD_REASON);
 
-    // 4. Implausible fan RPM values (0, negative, >20000, non-numeric) rejected.
-    for bad_rpm in ["0\n", "-100\n", "25000\n", "abc\n"] {
-        let bad_fan = build_8c78_root()?;
-        write(
-            bad_fan.path(),
-            "sys/class/hwmon/hwmon11/fan2_input",
-            bad_rpm,
-        )?;
-        let r_z = handle_request_json_with_runner(
-            br#"{"op":"set_fan_mode","mode":"full_speed"}"#,
-            &FsRoot::from_path(bad_fan.path()),
-            &ctl,
-            true,
-        );
-        assert_eq!(
-            r_z.error_kind,
-            Some(HelperErrorKind::InvalidRequest),
-            "expected InvalidRequest for RPM {bad_rpm:?}"
-        );
-    }
-
-    // 5. Missing fan1_input and missing fan2_input rejected.
-    for sensor in ["fan1_input", "fan2_input"] {
-        let miss_fan = build_8c78_root()?;
-        fs::remove_file(
-            miss_fan
-                .path()
-                .join(format!("sys/class/hwmon/hwmon11/{sensor}")),
-        )?;
-        let r_mf = handle_request_json_with_runner(
-            br#"{"op":"set_fan_mode","mode":"auto"}"#,
-            &FsRoot::from_path(miss_fan.path()),
-            &ctl,
-            true,
-        );
-        assert_eq!(r_mf.error_kind, Some(HelperErrorKind::Unavailable));
-    }
-
-    // 6. Missing pwm1_enable rejected.
-    let miss_pwm = build_8c78_root()?;
-    fs::remove_file(miss_pwm.path().join("sys/class/hwmon/hwmon11/pwm1_enable"))?;
-    let r_mp = handle_request_json_with_runner(
-        br#"{"op":"set_fan_mode","mode":"auto"}"#,
-        &FsRoot::from_path(miss_pwm.path()),
-        &ctl,
-        true,
-    );
-    assert_eq!(r_mp.error_kind, Some(HelperErrorKind::Unavailable));
-
-    // 7. Unexpected initial pwm1_enable (1 manual or 9) blocks FullSpeed, allows Auto recovery.
-    for weird_mode in ["1\n", "9\n"] {
-        let weird = build_8c78_root()?;
-        write(
-            weird.path(),
-            "sys/class/hwmon/hwmon11/pwm1_enable",
-            weird_mode,
-        )?;
-        let r_fs = handle_request_json_with_runner(
-            br#"{"op":"set_fan_mode","mode":"full_speed"}"#,
-            &FsRoot::from_path(weird.path()),
-            &ctl,
-            true,
-        );
-        assert!(!r_fs.ok);
-        assert_eq!(r_fs.error_kind, Some(HelperErrorKind::InvalidRequest));
-        let r_auto = handle_request_json_with_runner(
-            br#"{"op":"set_fan_mode","mode":"auto"}"#,
-            &FsRoot::from_path(weird.path()),
-            &ctl,
-            true,
-        );
-        assert!(r_auto.ok);
-        assert_eq!(r_auto.readback.as_deref(), Some("2"));
-    }
-
-    // 8. Active OHMAN process via /proc/<pid>/comm strictly blocks fan writes even with ack.
-    let ohman_proc = build_8c78_root()?;
-    write(ohman_proc.path(), "proc/4242/comm", "ohman-helper\n")?;
-    let r_proc = handle_request_json_with_runner(
-        br#"{"op":"set_fan_mode","mode":"full_speed","acknowledge_uncertain_controller":true}"#,
-        &FsRoot::from_path(ohman_proc.path()),
-        &ctl,
-        true,
-    );
-    assert!(!r_proc.ok);
-    assert_eq!(r_proc.error_kind, Some(HelperErrorKind::ControllerConflict));
-
-    // 9. Fail-closed provider check: missing `name` and legacy ACPI fallback while class exists.
+    // 4. Fail-closed provider check: missing `name` and legacy ACPI fallback while class exists.
     let unnamed = build_8c78_root()?;
     fs::remove_file(
         unnamed
@@ -389,36 +305,22 @@ fn rejects_wrong_board_missing_sensors_missing_pwm_and_injection() -> TestResult
     assert!(!r_leg.ok);
     assert_eq!(r_leg.error_kind, Some(HelperErrorKind::InvalidRequest));
 
-    // 10. Repeated fan-mode cycles preserve exact previous_value and readback on every step.
-    let rep = build_8c78_root()?;
-    let rroot = FsRoot::from_path(rep.path());
-    for (mode, prev, expected) in [
-        ("full_speed", "2", "0"),
-        ("auto", "0", "2"),
-        ("full_speed", "2", "0"),
-        ("auto", "0", "2"),
-    ] {
-        let req = format!(r#"{{"op":"set_fan_mode","mode":"{mode}","expected_raw":"{prev}"}}"#);
-        let res = handle_request_json_with_runner(req.as_bytes(), &rroot, &ctl, true);
-        assert!(res.ok, "{}", res.message);
-        assert_eq!(res.previous_value.as_deref(), Some(prev));
-        assert_eq!(res.readback.as_deref(), Some(expected));
-    }
-
-    // 11. Post-write readback failure reports ReadbackMismatch + unverified warning clearly.
+    // 5. Post-write readback failure contract remains intact for profile writes.
     let rb_err = omendeck_privileged_helper::post_write_readback_error(
-        "set_fan_mode",
-        "/sys/class/hwmon/hwmon11/pwm1_enable".to_string(),
-        "2".to_string(),
-        "0",
-        OmenDeckError::PermissionDenied("sys/class/hwmon/hwmon11/pwm1_enable".to_string()),
+        "set_platform_profile",
+        "/sys/class/platform-profile/platform-profile-1/profile".to_string(),
+        "performance".to_string(),
+        "balanced",
+        OmenDeckError::PermissionDenied(
+            "sys/class/platform-profile/platform-profile-1/profile".to_string(),
+        ),
     );
     assert!(!rb_err.ok);
     assert_eq!(rb_err.error_kind, Some(HelperErrorKind::ReadbackMismatch));
     assert!(rb_err.message.contains("unverified"));
-    assert!(rb_err.message.contains("Write of '0' completed"));
+    assert!(rb_err.message.contains("Write of 'balanced' completed"));
 
-    // 12. Oversize, unknown op, extra field, traversal, and wrong hwmon name all rejected.
+    // 6. Oversize, unknown op, extra field, traversal, and wrong hwmon name all rejected.
     let valid = build_8c78_root()?;
     let vroot = FsRoot::from_path(valid.path());
     let big = vec![b' '; MAX_REQUEST_BYTES + 1];
@@ -450,7 +352,22 @@ fn unix_helper_rejects_symlinks_and_permission_denied() -> TestResult {
     fs::write(&victim, "orig")?;
     let ctl = MockSystemctl::default();
 
-    // Leaf symlink on pwm1_enable rejected.
+    // Leaf symlink on profile rejected (zero write to victim).
+    let prof_sym = tmp
+        .path()
+        .join("sys/class/platform-profile/platform-profile-1/profile");
+    fs::remove_file(&prof_sym)?;
+    symlink(&victim, &prof_sym)?;
+    let r_sym_prof = handle_request_json_with_runner(
+        br#"{"op":"set_platform_profile","value":"balanced"}"#,
+        &FsRoot::from_path(tmp.path()),
+        &ctl,
+        true,
+    );
+    assert_eq!(r_sym_prof.error_kind, Some(HelperErrorKind::UnsafePath));
+    assert_eq!(fs::read_to_string(&victim)?, "orig");
+
+    // Fan write on symlinked pwm1_enable fails closed before opening any file (victim untouched).
     let pwm = tmp.path().join("sys/class/hwmon/hwmon11/pwm1_enable");
     fs::remove_file(&pwm)?;
     symlink(&victim, &pwm)?;
@@ -460,7 +377,8 @@ fn unix_helper_rejects_symlinks_and_permission_denied() -> TestResult {
         &ctl,
         true,
     );
-    assert_eq!(r_sym.error_kind, Some(HelperErrorKind::UnsafePath));
+    assert_eq!(r_sym.error_kind, Some(HelperErrorKind::DisabledBySafety));
+    assert_eq!(r_sym.message, FAN_CONTROL_SAFETY_HOLD_REASON);
     assert_eq!(fs::read_to_string(&victim)?, "orig");
 
     // Non-root chmod 0444 read-only file produces PermissionDenied cleanly when run unprivileged.

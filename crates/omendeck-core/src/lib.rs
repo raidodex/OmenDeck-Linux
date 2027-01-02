@@ -14,7 +14,7 @@ pub use capability::{CapabilityEntry, CapabilityId, CapabilityRegistry, Capabili
 pub use control::{
     is_confirmed_8c78_identity, ControllerAudit, ControllerConflictStatus, ControllerKind,
     ControllerState, DetectedController, FanMode, HelperErrorKind, HelperRequest, HelperResponse,
-    PlatformProfileOption, MAX_REQUEST_BYTES,
+    PlatformProfileOption, FAN_CONTROL_SAFETY_HOLD_REASON, MAX_REQUEST_BYTES,
 };
 pub use error::OmenDeckError;
 pub use redact::{redact_path_usernames, redact_text, redact_value, REDACTED};

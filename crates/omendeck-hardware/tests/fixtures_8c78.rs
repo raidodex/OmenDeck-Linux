@@ -125,9 +125,13 @@ fn fixture_01_8c78_keeps_zero_fans_unverified_and_uses_legacy_fallback() -> Test
     );
     assert_eq!(
         snap.capabilities.status_of(CapabilityId::FanControlWrite),
-        CapabilityStatus::ObservedUnresolved
+        CapabilityStatus::DisabledBySafety
     );
     assert!(!snap.fan_control_eligible);
+    assert_eq!(
+        snap.fan_control_reason,
+        omendeck_core::FAN_CONTROL_SAFETY_HOLD_REASON
+    );
     assert_eq!(
         snap.capabilities.status_of(CapabilityId::GpuLiveMetrics),
         CapabilityStatus::Unavailable
@@ -519,12 +523,12 @@ fn fixture_12_8c78_physical_positive_rpm_keeps_controls_disabled_and_fixes_data_
         .clone();
     assert!(fan_reason.contains("/dev/ohman-wmi"));
 
-    // On confirmed 8C78 with positive fan1/fan2 and pwm1_enable, controls are implemented
-    // (SupportedUnverified — awaiting owner physical validation); raw EC stays DisabledBySafety
-    // and pwm1_enable=2 stays ObservedUnresolved.
+    // On confirmed 8C78 with positive fan1/fan2 and pwm1_enable, profile controls stay
+    // enabled (SupportedUnverified), while ALL fan writes stay unconditionally DisabledBySafety
+    // until safe firmware Auto restoration is validated on 8C78 BIOS F.20.
     assert_eq!(
         first.capabilities.status_of(CapabilityId::FanControlWrite),
-        CapabilityStatus::SupportedUnverified
+        CapabilityStatus::DisabledBySafety
     );
     assert_eq!(
         first
@@ -533,7 +537,11 @@ fn fixture_12_8c78_physical_positive_rpm_keeps_controls_disabled_and_fixes_data_
         CapabilityStatus::SupportedUnverified
     );
     assert!(first.profile_control_eligible);
-    assert!(first.fan_control_eligible);
+    assert!(!first.fan_control_eligible);
+    assert_eq!(
+        first.fan_control_reason,
+        omendeck_core::FAN_CONTROL_SAFETY_HOLD_REASON
+    );
     assert_eq!(
         first.controller_audit.fan_status(),
         omendeck_core::ControllerConflictStatus::UncertainPresence

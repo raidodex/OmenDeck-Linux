@@ -9,48 +9,19 @@
 //!   concurrent state changes, and post-write readback on every request.
 
 use omendeck_core::{
-    is_confirmed_8c78_identity, ControllerConflictStatus, FanMode, FanReading, HelperErrorKind,
-    HelperRequest, HelperResponse, OmenDeckError, PlatformProfileOption, MAX_REQUEST_BYTES,
+    is_confirmed_8c78_identity, HelperErrorKind, HelperRequest, HelperResponse, OmenDeckError,
+    PlatformProfileOption, FAN_CONTROL_SAFETY_HOLD_REASON, MAX_REQUEST_BYTES,
 };
 use omendeck_hardware::identity::read_system_identity;
 use omendeck_hardware::platform::parse_choices;
-use omendeck_hardware::{
-    detect_controller_conflicts, CommandRunner, FsRoot, SafeSysfs, SystemCommandRunner,
-};
+use omendeck_hardware::{CommandRunner, FsRoot, NoopCommandRunner, SafeSysfs};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// Validates and applies a typed JSON request under `root` using an absolute `/usr/bin/systemctl` runner.
+/// Validates and applies a typed JSON request under `root` (fan-mode writes fail closed).
 pub fn handle_request_json(raw_json: &[u8], root: &FsRoot, allow_writes: bool) -> HelperResponse {
-    let runner = PrivilegedSystemctlRunner;
-    handle_request_json_with_runner(raw_json, root, &runner, allow_writes)
-}
-
-/// Fixed-path runner inside the privileged helper so `$PATH` cannot spoof `systemctl`.
-#[derive(Debug, Clone, Copy)]
-struct PrivilegedSystemctlRunner;
-
-impl CommandRunner for PrivilegedSystemctlRunner {
-    fn run(
-        &self,
-        program: &str,
-        args: &[&str],
-    ) -> Result<omendeck_hardware::CommandOutput, OmenDeckError> {
-        if program != "systemctl" {
-            return Err(OmenDeckError::UnsafePath(format!(
-                "privileged helper refuses to execute '{program}'"
-            )));
-        }
-        let abs = if Path::new("/usr/bin/systemctl").is_file() {
-            "/usr/bin/systemctl"
-        } else if Path::new("/bin/systemctl").is_file() {
-            "/bin/systemctl"
-        } else {
-            return Err(OmenDeckError::Unavailable("systemctl".to_string()));
-        };
-        SystemCommandRunner::new().run(abs, args)
-    }
+    handle_request_json_with_runner(raw_json, root, &NoopCommandRunner, allow_writes)
 }
 
 /// Fully injectable entry point for deterministic offline testing.
@@ -89,7 +60,7 @@ pub fn handle_request_json_with_runner(
 pub fn handle_request_with_runner(
     req: &HelperRequest,
     root: &FsRoot,
-    runner: &dyn CommandRunner,
+    _runner: &dyn CommandRunner,
     allow_writes: bool,
 ) -> HelperResponse {
     let sysfs = SafeSysfs::new(root.clone());
@@ -129,20 +100,7 @@ pub fn handle_request_with_runner(
             expected_current.as_deref(),
             allow_writes,
         ),
-        HelperRequest::SetFanMode {
-            hwmon_device,
-            mode,
-            expected_raw,
-            acknowledge_uncertain_controller,
-        } => handle_set_fan_mode(
-            &sysfs,
-            runner,
-            hwmon_device.as_deref(),
-            *mode,
-            expected_raw.as_deref(),
-            *acknowledge_uncertain_controller,
-            allow_writes,
-        ),
+        HelperRequest::SetFanMode { .. } => handle_set_fan_mode(),
     };
     log_and_return(resp)
 }
@@ -256,183 +214,16 @@ fn handle_set_platform_profile(
     }
 }
 
-fn handle_set_fan_mode(
-    sysfs: &SafeSysfs,
-    runner: &dyn CommandRunner,
-    requested_hwmon: Option<&str>,
-    mode: FanMode,
-    expected_raw: Option<&str>,
-    acknowledge_uncertain_controller: bool,
-    allow_writes: bool,
-) -> HelperResponse {
-    let action = "set_fan_mode";
-    let hwmon_dir = match resolve_hp_hwmon_dir(sysfs, requested_hwmon) {
-        Ok(d) => d,
-        Err(e) => return map_err(action, None, None, e),
-    };
-    let pwm_rel = format!("sys/class/hwmon/{hwmon_dir}/pwm1_enable");
-    let provider_display = format!("/{pwm_rel}");
-
-    // Require BOTH fan1_input and fan2_input to exist and report plausible positive RPM.
-    if let Err(e) = verify_positive_fan(sysfs, &hwmon_dir, "fan1_input") {
-        return map_err(action, Some(provider_display), None, e);
-    }
-    if let Err(e) = verify_positive_fan(sysfs, &hwmon_dir, "fan2_input") {
-        return map_err(action, Some(provider_display), None, e);
-    }
-
-    // Re-check controller conflicts strictly inside the privileged helper.
-    let audit = detect_controller_conflicts(sysfs, runner);
-    match audit.fan_status() {
-        ControllerConflictStatus::ActiveFanConflict => {
-            let names: Vec<&str> = audit
-                .active_fan_controllers()
-                .iter()
-                .map(|c| c.name.as_str())
-                .collect();
-            return err_resp(
-                action,
-                HelperErrorKind::ControllerConflict,
-                Some(provider_display),
-                None,
-                None,
-                format!(
-                    "fan write blocked: active conflicting fan controller detected ({}). Only one fan controller should actively manage this laptop at a time.",
-                    names.join(", ")
-                ),
-            );
-        }
-        ControllerConflictStatus::UncertainPresence if !acknowledge_uncertain_controller => {
-            let names: Vec<&str> = audit
-                .uncertain_fan_controllers()
-                .iter()
-                .map(|c| c.name.as_str())
-                .collect();
-            return err_resp(
-                action,
-                HelperErrorKind::AcknowledgementRequired,
-                Some(provider_display),
-                None,
-                None,
-                format!(
-                    "potential external fan controller detected ({}); explicit user acknowledgement is required before changing fan mode",
-                    names.join(", ")
-                ),
-            );
-        }
-        ControllerConflictStatus::Clear | ControllerConflictStatus::UncertainPresence => {}
-    }
-
-    let previous = match sysfs.read_trimmed(&pwm_rel) {
-        Ok(v) => v,
-        Err(e) => return map_err(action, Some(provider_display), None, e),
-    };
-
-    if let Some(expected) = expected_raw {
-        if previous != expected.trim() {
-            return err_resp(
-                action,
-                HelperErrorKind::ConcurrentChange,
-                Some(provider_display),
-                Some(previous.clone()),
-                Some(previous.clone()),
-                format!(
-                    "pwm1_enable changed concurrently (expected '{}', observed '{previous}'); refresh and retry",
-                    expected.trim()
-                ),
-            );
-        }
-    }
-
-    // Refuse entering Full Speed from an unrecognized/manual initial pwm1_enable mode,
-    // while still permitting Return to Auto (2) from any readable state for fail-safe recovery.
-    if mode == FanMode::FullSpeed && FanMode::from_pwm1_enable_raw(&previous).is_none() {
-        return err_resp(
-            action,
-            HelperErrorKind::InvalidRequest,
-            Some(provider_display),
-            Some(previous.clone()),
-            Some(previous.clone()),
-            format!(
-                "refused Full Speed from unexpected initial pwm1_enable='{previous}' (expected '2' Auto or '0' Full Speed); return to Auto (2) first"
-            ),
-        );
-    }
-
-    let target_path = match sysfs.resolve_safe(&pwm_rel) {
-        Ok(p) => p,
-        Err(e) => return map_err(action, Some(provider_display), Some(previous), e),
-    };
-    let target_value = mode.pwm1_enable_value();
-
-    if !allow_writes {
-        return err_resp(
-            action,
-            HelperErrorKind::DisabledBySafety,
-            Some(provider_display),
-            Some(previous.clone()),
-            Some(previous),
-            format!("validated fan mode '{mode}' ({target_value}) for '/{pwm_rel}', but writes are disabled"),
-        );
-    }
-
-    if let Err(e) = write_no_follow(&target_path, target_value, &pwm_rel) {
-        let current_after = sysfs.read_trimmed(&pwm_rel).ok();
-        return map_err_with_readback(
-            action,
-            Some(provider_display),
-            Some(previous),
-            current_after,
-            e,
-        );
-    }
-
-    let readback = match sysfs.read_trimmed(&pwm_rel) {
-        Ok(v) => v,
-        Err(e) => {
-            return post_write_readback_error(action, provider_display, previous, target_value, e)
-        }
-    };
-    let ok = readback == target_value;
-    HelperResponse {
-        ok,
-        action: action.to_string(),
-        error_kind: if ok {
-            None
-        } else {
-            Some(HelperErrorKind::ReadbackMismatch)
-        },
-        provider: Some(provider_display),
-        previous_value: Some(previous),
-        readback: Some(readback.clone()),
-        message: if ok {
-            format!(
-                "Fan mode set to {} (pwm1_enable={target_value}) and verified via readback.",
-                mode.display_label()
-            )
-        } else {
-            format!(
-                "Write completed, but pwm1_enable readback reported '{readback}' instead of '{target_value}'."
-            )
-        },
-    }
-}
-
-fn verify_positive_fan(
-    sysfs: &SafeSysfs,
-    hwmon_dir: &str,
-    attr: &str,
-) -> Result<u32, OmenDeckError> {
-    let rel = format!("sys/class/hwmon/{hwmon_dir}/{attr}");
-    let raw = sysfs.read_trimmed(&rel)?;
-    let (reading, anomaly) = FanReading::from_raw_checked(&raw, true, false);
-    match reading {
-        FanReading::Rpm(rpm) => Ok(rpm),
-        _ => Err(OmenDeckError::InvalidRequest(format!(
-            "/{rel} did not return a plausible positive RPM (raw='{raw}'{})",
-            anomaly.map(|a| format!(", {a}")).unwrap_or_default()
-        ))),
-    }
+/// Fail-closed gate: rejects both `Auto` and `FullSpeed` without opening or writing any sysfs path.
+fn handle_set_fan_mode() -> HelperResponse {
+    err_resp(
+        "set_fan_mode",
+        HelperErrorKind::DisabledBySafety,
+        None,
+        None,
+        None,
+        FAN_CONTROL_SAFETY_HOLD_REASON.to_string(),
+    )
 }
 
 fn resolve_profile_provider(
@@ -512,51 +303,8 @@ fn resolve_profile_provider(
     ))
 }
 
-fn resolve_hp_hwmon_dir(
-    sysfs: &SafeSysfs,
-    requested: Option<&str>,
-) -> Result<String, OmenDeckError> {
-    if let Some(dir) = requested {
-        let clean = dir.trim_matches('/');
-        if !is_valid_hwmon_dir_name(clean) {
-            return Err(OmenDeckError::UnsafePath(format!(
-                "hwmon device name not in allowlist: {dir}"
-            )));
-        }
-        let name = sysfs.read_trimmed(&format!("sys/class/hwmon/{clean}/name"))?;
-        if !name.eq_ignore_ascii_case("hp") {
-            return Err(OmenDeckError::InvalidRequest(format!(
-                "hwmon device '{clean}' has name '{name}', expected 'hp'"
-            )));
-        }
-        return Ok(clean.to_string());
-    }
-
-    let entries = sysfs.read_dir_names("sys/class/hwmon")?;
-    for dir in entries {
-        if !is_valid_hwmon_dir_name(&dir) {
-            continue;
-        }
-        if let Ok(name) = sysfs.read_trimmed(&format!("sys/class/hwmon/{dir}/name")) {
-            if name.eq_ignore_ascii_case("hp") {
-                return Ok(dir);
-            }
-        }
-    }
-    Err(OmenDeckError::Unavailable(
-        "no hwmon device named 'hp' found".to_string(),
-    ))
-}
-
 fn is_valid_class_provider_dir(trimmed: &str) -> bool {
     let Some(suffix) = trimmed.strip_prefix("sys/class/platform-profile/platform-profile-") else {
-        return false;
-    };
-    !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit())
-}
-
-fn is_valid_hwmon_dir_name(name: &str) -> bool {
-    let Some(suffix) = name.strip_prefix("hwmon") else {
         return false;
     };
     !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit())

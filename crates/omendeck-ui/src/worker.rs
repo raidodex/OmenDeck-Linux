@@ -72,6 +72,21 @@ impl TelemetryWorker {
                     if flag_ctrl.load(Ordering::Relaxed) {
                         break;
                     }
+                    if !TelemetryWorker::request_allowed(&req) {
+                        let resp = HelperResponse {
+                            ok: false,
+                            action: "set_fan_mode".to_string(),
+                            error_kind: Some(omendeck_core::HelperErrorKind::DisabledBySafety),
+                            provider: None,
+                            previous_value: None,
+                            readback: None,
+                            message: omendeck_core::FAN_CONTROL_SAFETY_HOLD_REASON.to_string(),
+                        };
+                        if ctrl_res_tx.send(resp).is_err() {
+                            break;
+                        }
+                        continue;
+                    }
                     let resp = send_helper_request(&req);
                     refresh_ctrl.store(true, Ordering::Relaxed);
                     if ctrl_res_tx.send(resp).is_err() {
@@ -93,8 +108,16 @@ impl TelemetryWorker {
         }
     }
 
+    /// Fail-closed allowlist for UI-submitted helper operations (fan writes disabled).
+    pub fn request_allowed(req: &HelperRequest) -> bool {
+        matches!(req, HelperRequest::SetPlatformProfile { .. })
+    }
+
     /// Queues a typed helper request without blocking the GTK main thread.
     pub fn send_control(&self, req: HelperRequest) -> bool {
+        if !Self::request_allowed(&req) {
+            return false;
+        }
         self.control_tx.send(req).is_ok()
     }
 
@@ -126,5 +149,38 @@ impl Drop for TelemetryWorker {
         if let Some(handle) = self.control_handle.take() {
             let _ = handle.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use omendeck_core::{FanMode, PlatformProfileOption};
+
+    #[test]
+    fn worker_blocks_all_fan_mode_requests_and_allows_profiles() {
+        assert!(!TelemetryWorker::request_allowed(
+            &HelperRequest::SetFanMode {
+                hwmon_device: Some("hwmon7".to_string()),
+                mode: FanMode::FullSpeed,
+                expected_raw: Some("2".to_string()),
+                acknowledge_uncertain_controller: true,
+            }
+        ));
+        assert!(!TelemetryWorker::request_allowed(
+            &HelperRequest::SetFanMode {
+                hwmon_device: Some("hwmon7".to_string()),
+                mode: FanMode::Auto,
+                expected_raw: Some("0".to_string()),
+                acknowledge_uncertain_controller: true,
+            }
+        ));
+        assert!(TelemetryWorker::request_allowed(
+            &HelperRequest::SetPlatformProfile {
+                provider: Some("sys/class/platform-profile/platform-profile-0".to_string()),
+                value: PlatformProfileOption::Balanced,
+                expected_current: Some("performance".to_string()),
+            }
+        ));
     }
 }

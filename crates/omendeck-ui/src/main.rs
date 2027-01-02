@@ -192,7 +192,7 @@ fn build_ui(app: &adw::Application) {
             heading.set_xalign(0.0);
             heading.add_css_class("title-3");
             let body = Label::new(Some(
-                "Hardware readback still shows pwm1_enable = 0 (Full Speed). Closing OmenDeck Linux does NOT automatically restore Auto (2). Return to Cooling and click Return to Auto first, or run 'omendeck-linux fan set auto' later.",
+                "Hardware readback still shows pwm1_enable = 0 (Full Speed). Closing OmenDeck Linux does NOT restore Auto (2), and OmenDeck fan writes are temporarily disabled for safety. Save your work and reboot if fans remain stuck at Full Speed.",
             ));
             body.set_wrap(true);
             body.set_xalign(0.0);
